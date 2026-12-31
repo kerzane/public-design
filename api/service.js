@@ -68,7 +68,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
     }
   } catch (error) {
     console.error(error.message);
-    return reply(502, { error: "The open data server did not answer. Try again in a minute." });
+    return reply(502, { error: "The open data server did not answer. Try again in a minute.", detail: error.message });
   }
   if (next === 2 && !model.buildings.length) return reply(422, { error: "There are no official building outlines here." });
   if (!model.buildings.length && !model.roads.length) return reply(422, { error: "Nothing is mapped here yet." });
