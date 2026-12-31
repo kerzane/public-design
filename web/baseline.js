@@ -92,11 +92,13 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
       ? `Building outlines are official. Trees from the South Dublin survey: ${model.surveyed}${model.surveyed ? "" : " (it does not cover this area)"}. All trees shown: ${model.trees.length}.`
       : `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
     ...(count("laser") ? ["Laser heights are roof height above nearby low points, so changes since 2015 are missed."] : []),
-    "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
+    model.ground
+      ? `Ground is estimated from the 2015 laser scan, so it is approximate, especially near water and bridges.${model.ground.covered < 99 ? ` The scan covers ${model.ground.covered}% of this area; the rest is extended from its edge.` : ""} Roofs are flat and street widths are standard stand-ins.`
+      : "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
   ]) facts.append(el("li", line));
   const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
-    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${count("laser") ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
+    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${count("laser") || model.ground ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
     el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground: arrows walk and turn, A and D step sideways, Shift runs, drag to look. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
@@ -117,8 +119,8 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
     parts.push(again);
   }
   // Tier 2 models built before laser heights can be rebuilt; the old revision is kept.
-  if (tier === 2 && !model.method) {
-    const rebuild = el("button", "Rebuild with measured heights", { type: "button", className: "primary" });
+  if (tier === 2 && !(model.method >= 3)) {
+    const rebuild = el("button", "Rebuild with the latest measurements", { type: "button", className: "primary" });
     rebuild.addEventListener("click", async () => {
       rebuild.disabled = true;
       status.textContent = "Rebuilding\u2026";

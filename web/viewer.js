@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
+import { level, split } from "./ground.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -19,14 +20,41 @@ export function view(box, model) {
 
   const paint = (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   const shape = (ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
-  function flat(ring, color, y) {
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape(ring)), paint(color));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = y;
-    scene.add(mesh);
+  const terrain = model.ground;
+  const floor = (x, y) => level(terrain, x, y);
+  const area = terrain && [terrain.x, terrain.y, terrain.x + (terrain.cols - 1) * terrain.step, terrain.y + (terrain.rows - 1) * terrain.step];
+  // A flat shape laid over the ground, `lift` metres above it.
+  function lay(triangles, color, lift) {
+    const points = (terrain ? split(triangles, 3, area) : triangles).flatMap((t) => {
+      const [[ax, ay], [bx, by], [cx, cy]] = t;
+      return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0 ? [t[0], t[2], t[1]] : t; // face upwards
+    });
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map(([x, y]) => new THREE.Vector3(x, floor(x, y) + lift, -y)));
+    geometry.computeVertexNormals();
+    scene.add(new THREE.Mesh(geometry, paint(color)));
   }
+  function flat(ring, color, lift) {
+    const points = ring.map(([x, y]) => new THREE.Vector2(x, y));
+    if (points.length > 1 && points[0].equals(points.at(-1))) points.pop();
+    lay(THREE.ShapeUtils.triangulateShape(points, []).map((face) => face.map((i) => [points[i].x, points[i].y])), color, lift);
+  }
+  if (terrain) {
+    const { x, y, step, cols, rows, z } = terrain;
+    const triangles = [];
+    for (let j = 0; j < rows - 1; j++)
+      for (let i = 0; i < cols - 1; i++) {
+        const sw = [x + i * step, y + j * step], se = [sw[0] + step, sw[1]], nw = [sw[0], sw[1] + step], ne = [se[0], nw[1]];
+        triangles.push([sw, se, nw], [se, ne, nw]);
+      }
+    const points = triangles.flat().map(([px, py]) => new THREE.Vector3(px, floor(px, py), -py));
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    geometry.computeVertexNormals();
+    scene.add(new THREE.Mesh(geometry, paint("#d9d5cc")));
+  }
+  // Beyond the measured ground (or under everything, without it) is a plain sheet.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), paint("#d9d5cc"));
   ground.rotation.x = -Math.PI / 2;
+  if (terrain) ground.position.y = terrain.z.reduce((a, b) => Math.min(a, b)) - 0.5;
   scene.add(ground);
   (model.paved ?? []).forEach((r) => flat(r, "#c4bdb1", 0.04));
   model.greens.forEach((r) => flat(r, "#9dbb82", 0.08));
@@ -34,17 +62,23 @@ export function view(box, model) {
   for (const road of model.roads) {
     road.p.slice(1).forEach(([x, y], i) => {
       const [px, py] = road.p[i];
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(x - px, y - py) + road.w * 0.3, road.w),
-        paint(road.walk ? "#b9b0a2" : "#8f8f93"));
-      mesh.rotation.set(-Math.PI / 2, 0, Math.atan2(y - py, x - px));
-      mesh.position.set((x + px) / 2, road.walk ? 0.18 : 0.16, -(y + py) / 2);
-      scene.add(mesh);
+      const length = Math.hypot(x - px, y - py);
+      if (!length) return;
+      // Run the strip a little past each end so corners join up.
+      const ax = (x - px) / length, ay = (y - py) / length, over = road.w * 0.15, half = road.w / 2;
+      const corner = (along, side) => [px + ax * along - ay * side, py + ay * along + ax * side];
+      const a = corner(-over, -half), b = corner(length + over, -half), c = corner(length + over, half), d = corner(-over, half);
+      lay([[a, b, c], [a, c, d]], road.walk ? "#b9b0a2" : "#8f8f93", road.walk ? 0.18 : 0.16);
     });
   }
   for (const b of model.buildings) {
-    const geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: b.h, bevelEnabled: false });
+    // Heights are measured from the ground beside the building; walls reach down to its lowest corner.
+    const under = b.p.map(([x, y]) => floor(x, y)).sort((m, n) => m - n);
+    const base = under[0], top = under[under.length >> 1] + b.h;
+    const geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: top - base, bevelEnabled: false });
     const mesh = new THREE.Mesh(geometry, paint(b.from === "guess" ? "#b9bdc2" : "#c98f6d"));
     mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = base;
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
     scene.add(mesh);
   }
@@ -53,7 +87,7 @@ export function view(box, model) {
     const mesh = new THREE.Mesh(geometry, paint(color));
     const up = h ? h / 7.2 : 1, across = spread ? spread / 5.2 : 1;
     mesh.scale.set(across, up, across);
-    mesh.position.set(px, y * up, -py);
+    mesh.position.set(px, floor(px, py) + y * up, -py);
     scene.add(mesh);
   });
   add(new THREE.CylinderGeometry(0.25, 0.3, 3, 6), "#75543a", model.trees, 1.5);
@@ -61,7 +95,14 @@ export function view(box, model) {
   add(new THREE.BoxGeometry(1.6, 0.5, 0.5), "#6b4a2f", model.benches, 0.4);
   add(new THREE.CylinderGeometry(0.1, 0.12, 6, 5), "#3f4447", model.lamps, 3);
 
-  const outline = [...model.site, model.site[0]].map(([x, y]) => new THREE.Vector3(x, 0.5, -y));
+  const outline = [...model.site, model.site[0]].flatMap(([x, y], i, all) => {
+    if (!i) return [new THREE.Vector3(x, floor(x, y) + 0.5, -y)];
+    const [px, py] = all[i - 1], n = Math.ceil(Math.hypot(x - px, y - py) / 2) || 1;
+    return Array.from({ length: n }, (_, k) => {
+      const qx = px + ((x - px) * (k + 1)) / n, qy = py + ((y - py) * (k + 1)) / n;
+      return new THREE.Vector3(qx, floor(qx, qy) + 0.5, -qy);
+    });
+  });
   scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: "#c02a12" })));
 
   const size = Math.max(60, ...model.site.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)]));
@@ -73,7 +114,7 @@ export function view(box, model) {
     camera.updateProjectionMatrix();
   });
   observer.observe(box);
-  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN);
+  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN, floor);
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     nav.step(Math.min(0.1, (now - last) / 1000));

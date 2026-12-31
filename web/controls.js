@@ -9,7 +9,7 @@ const EYE = 1.79, SPEED = 3.4;
 const KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE",
   "PageUp", "PageDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
-export function controls(box, canvas, camera, orbit, buildings, limit) {
+export function controls(box, canvas, camera, orbit, buildings, limit, floor) {
   const keys = new Set();
   const start = { position: camera.position.clone(), target: orbit.target.clone() };
   let shift = false, walking = false, yaw = 0, pitch = 0, saved, drag;
@@ -48,7 +48,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit) {
       yaw = Math.atan2(-ahead.x, -ahead.z);
       pitch = 0;
       const [x, y] = freeSpot([orbit.target.x, -orbit.target.z], buildings);
-      camera.position.set(x, EYE, -y);
+      camera.position.set(x, floor(x, y) + EYE, -y);
       camera.rotation.order = "YXZ";
       camera.fov = 68;
       look();
@@ -65,6 +65,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit) {
     const [nx, ny] = move([camera.position.x, -camera.position.z], [x, -z], buildings);
     camera.position.x = Math.max(-limit, Math.min(limit, nx));
     camera.position.z = -Math.max(-limit, Math.min(limit, ny));
+    camera.position.y = floor(camera.position.x, -camera.position.z) + EYE;
   }
 
   on(toggle, "click", () => { set(!walking); box.focus({ preventScroll: true }); });

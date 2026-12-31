@@ -2,7 +2,7 @@
 export const STATUS_QUO = "status-quo";
 export const TIERS = [
   { tier: 1, name: "Mapped", adds: "Rough buildings, streets and trees from public map data." },
-  { tier: 2, name: "Measured", adds: "Official building outlines, laser-measured heights in central Dublin, and surveyed trees in South Dublin. Ground is still flat." },
+  { tier: 2, name: "Measured", adds: "Official building outlines, laser-measured heights in central Dublin, and surveyed trees in South Dublin, and ground levels estimated from the laser scan." },
   { tier: 3, name: "Drawn", adds: "Roofs, fa\u00e7ades and materials read from planning drawings." },
   { tier: 4, name: "Photographed", adds: "Appearance checked against as many usable photos as can be found." },
 ];
