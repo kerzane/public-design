@@ -34,3 +34,12 @@ header a { color: #14695a; }
 .tiers li { border: 1px solid #d5dcda; border-radius: .5rem; padding: .6rem .75rem; margin: .5rem 0; color: #5b6764; }
 .tiers li.done { border-color: #14695a; color: inherit; }
 .tiers button { margin-top: .4rem; }
+.stage { position: relative; }
+.walk-toggle { position: absolute; top: .5rem; right: .5rem; }
+.pad { position: absolute; right: .5rem; bottom: .5rem; display: none; grid-template-columns: repeat(3, 44px); gap: 4px; }
+.pad button { height: 44px; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad .ArrowUp { grid-column: 2; }
+.pad .ArrowLeft { grid-column: 1; }
+.pad .ArrowDown { grid-column: 2; }
+.pad .ArrowRight { grid-column: 3; }
+@media (pointer: coarse) { .stage.walking .pad { display: grid; } }

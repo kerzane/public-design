@@ -52,5 +52,5 @@ export function toMeasured(base, ring, outlines, survey, laser = {}) {
   });
   // A mapped tree close to a surveyed one is taken to be the same tree.
   const extra = base.trees.filter(([x, y]) => !surveyed.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 4));
-  return { ...base, buildings, trees: [...surveyed, ...extra], surveyed: surveyed.length };
+  return { ...base, buildings, trees: [...surveyed, ...extra], surveyed: surveyed.length, method: 2 };
 }
