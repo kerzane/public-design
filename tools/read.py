@@ -358,7 +358,7 @@ class Model:
         else:
             extra["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": form}}
         try:
-            reply = self.llm.completion(model=self.name, messages=[{"role": "user", "content": content}], max_tokens=4000, num_retries=3, timeout=300, **extra)
+            reply = self.llm.completion(model=self.name, messages=[{"role": "user", "content": content}], max_tokens=20000, num_retries=3, timeout=300, **extra)
         except Exception as error:
             # A bad key, no credit or a bad request will fail every time: stop, and keep nothing.
             raise SystemExit(f"The AI service failed: {type(error).__name__}: {str(error)[:300]}")
@@ -368,6 +368,7 @@ class Model:
         except Exception:
             pass  # no price listed for this model
         if reply.choices[0].finish_reason != "stop":
+            print("no full answer:", reply.choices[0].finish_reason)
             return None
         try:
             text = reply.choices[0].message.content
@@ -448,7 +449,7 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
             buildings.append(n)
             continue
         answer = ai.ask(
-            f"Each image shows one wall of the same building: on the left a street photo with the wall outlined in red, on the right that wall flattened to a head-on view. The outline may be a little out. For each of walls {sorted(chosen)}, describe the wall so it can be redrawn. usable is false if trees, vehicles or a bad fit hide what the wall looks like. style: curtain (mostly glass in a grid), bands (strips of window and solid floor by floor), punched (separate windows in a solid wall), frame (an expressed grid of columns and beams), ribbed (strong vertical fins). Colours are #rrggbb as they would look in daylight. floor_height and bay_width (spacing of windows along the wall) are in metres. The ground_ values describe the bottom storey.",
+            f"Each image shows one wall of the same building: on the left a street photo with the wall outlined in red, on the right that wall flattened to a head-on view. The outline may be a little out. The wall meant is the one that reaches the outline's full height; something nearer the camera, such as a shed, a lower building, a tram or a tree, may stand inside the outline, and must not be described in its place. For each of walls {sorted(chosen)}, describe the wall so it can be redrawn. usable is false if trees, vehicles or a bad fit hide what the wall looks like. style: curtain (mostly glass in a grid), bands (strips of window and solid floor by floor), punched (separate windows in a solid wall), frame (an expressed grid of columns and beams), ribbed (strong vertical fins). Colours are #rrggbb as they would look in daylight. floor_height and bay_width (spacing of windows along the wall) are in metres. The ground_ values describe the bottom storey.",
             sheets, WALL_FORM)
         print("building", n, json.dumps(answer))
         found = building_reading(b, n, answer["walls"] if answer else [], chosen, seen, photos)
