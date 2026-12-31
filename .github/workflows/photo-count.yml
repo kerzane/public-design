@@ -1,0 +1,10 @@
+name: Count photos near the sites
+on:
+  push:
+    branches: [photos-count]
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 tools/photo_count.py
