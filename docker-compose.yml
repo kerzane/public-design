@@ -1,0 +1,16 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    environment:
+      # Set to your domain (e.g. example.ie) to get automatic HTTPS
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    restart: unless-stopped
+volumes:
+  caddy_data:
