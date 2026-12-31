@@ -1,8 +1,7 @@
 import { hectares, overlaps, problem, MAX_HECTARES } from "./geo.js";
+import { KEY, loadMine as load, ringOf } from "./store.js";
 
-const KEY = "my-sites-v1";
 const $ = (id) => document.getElementById(id);
-const ringOf = (f) => f.geometry.coordinates[0].slice(0, -1);
 const collection = (features) => ({ type: "FeatureCollection", features });
 
 let samples = [];
@@ -10,12 +9,6 @@ let mine = load();
 let drawing = null; // array of corners while drawing
 let selected = null;
 
-function load() {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return list.filter((f) => f?.properties?.name && f?.geometry?.coordinates?.[0]?.length > 3);
-  } catch { return []; }
-}
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(mine)); return true; } catch { return false; }
 }
@@ -77,6 +70,7 @@ function drawPanel() {
     panel.append(el("h2", selected.properties.name),
       el("p", own ? "Your project, saved in this browser only." : selected.properties.idea),
       el("p", `${hectares(ringOf(selected)).toFixed(2)} hectares. Designs are not built yet.`, { className: "muted" }),
+      el("a", "Open site page", { href: `site.html?id=${encodeURIComponent(selected.properties.id)}`, className: "button primary" }),
       button("Back to all projects", () => select(null)));
     if (own) panel.append(button("Delete", () => {
       if (!confirm("Delete this project?")) return;
