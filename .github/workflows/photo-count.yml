@@ -1,12 +1,19 @@
-name: Count photos near the sites
+name: Cut wall views from street photos
 on:
   push:
     branches: [photos-count]
+permissions:
+  contents: write
 jobs:
-  count:
+  cut:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: python3 tools/photo_count.py
+      - run: pip install numpy pillow && python3 tools/facades.py
         env:
           MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+      - run: |
+          git config user.name "facade job"
+          git config user.email "actions@github.com"
+          git checkout --orphan out && git rm -rfq . && git add facades
+          git commit -qm "Wall views for reading" && git push -qf origin out:trial-facades
