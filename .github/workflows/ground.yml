@@ -1,0 +1,18 @@
+# One-off data preparation, run by hand by pushing the ground-job branch.
+name: ground
+on:
+  push:
+    branches: [ground-job]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy scipy rasterio shapely
+      - run: python tools/ground.py
+      - run: |
+          du -sh web/ground
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add web/ground && git commit -qm "Add ground heights estimated from the 2015 laser scan" && git push
