@@ -2,6 +2,7 @@
 import { baseline } from "./service.js";
 import { listSites, changeSites } from "./sites.js";
 import { d1Store } from "./d1-store.js";
+import { fetchOfficial } from "./official.js";
 
 // Free servers whose operators allow use by apps, tried in order. overpass-api.de is meant for
 // OpenStreetMap editors and refused requests from Cloudflare.
@@ -41,6 +42,6 @@ export default {
     if (!input) return Response.json({ error: "Bad request" }, { status: 400 });
     if (path === "/api/sites") return json(await changeSites(input, { store }));
     const fetchMap = (data) => fetchFrom(env.MAP_SOURCE ? [env.MAP_SOURCE] : MAP_SOURCES, data);
-    return json(await baseline(input, { store, fetchMap }));
+    return json(await baseline(input, { store, fetchMap, fetchOfficial: (bbox) => fetchOfficial(bbox, env.OFFICIAL_SOURCE) }));
   },
 };

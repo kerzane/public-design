@@ -9,9 +9,9 @@ function el(tag, text, attrs = {}) {
 }
 
 // The server builds and keeps models, so everyone sees the same one.
-export async function ask(ring, mode) {
+export async function ask(ring, mode, tier) {
   const response = await fetch("api/baseline", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ring, mode }), signal: AbortSignal.timeout(60000) });
+    body: JSON.stringify({ ring, mode, tier }), signal: AbortSignal.timeout(60000) });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error);
   return body;
@@ -31,7 +31,7 @@ export async function designs(box, ring) {
   if (found.model) return show(box, ring, found);
   const button = el("button", "Create the tier 1 model", { type: "button", className: "primary" });
   const status = el("p", "", { role: "status" });
-  box.replaceChildren(el("h3", "Status Quo"), el("p", "No models yet. Start with tier 1, built from public map data. Anyone viewing this site will see it."), button, status, ladder(0));
+  box.replaceChildren(el("h3", "Status Quo"), el("p", "No models yet. Start with tier 1, built from public map data. Anyone viewing this site will see it."), button, status, ladder(box, ring, 0, 0));
   button.addEventListener("click", async () => {
     button.disabled = true;
     status.textContent = "Collecting buildings, streets and trees. This can take half a minute.";
@@ -45,50 +45,77 @@ export async function designs(box, ring) {
   });
 }
 
-// The tiers in order, with the one step that can be taken next.
-function ladder(reached) {
+// The tiers in order: view the ones reached, or take the next step.
+function ladder(box, ring, reached, current) {
   const list = el("ol", "", { className: "tiers" });
+  const status = el("p", "", { role: "status" });
+  const step = (label, doing, mode, tier) => {
+    const button = el("button", label, { type: "button" });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = doing;
+      try {
+        await show(box, ring, await ask(ring, mode, tier));
+      } catch (error) {
+        console.error(error);
+        status.textContent = error.message;
+        button.disabled = false;
+      }
+    });
+    return button;
+  };
   for (const { tier, name, adds } of TIERS) {
     const item = el("li", "", { className: tier <= reached ? "done" : "" });
-    item.append(el("strong", `Tier ${tier}: ${name}${tier === reached ? " (current)" : ""}`), el("small", adds));
+    item.append(el("strong", `Tier ${tier}: ${name}${tier === current ? " (showing)" : ""}`), el("small", adds));
+    if (tier <= reached && tier !== current) item.append(step(`View tier ${tier}`, "Loading\u2026", "read", tier));
     if (reached && tier === reached + 1) {
-      item.append(el("button", `Proceed to tier ${tier}`, { type: "button", disabled: true }), el("small", "Not available yet."));
+      if (tier === 2) item.append(step("Proceed to tier 2", "Fetching official outlines and tree survey\u2026", "upgrade"));
+      else item.append(el("button", `Proceed to tier ${tier}`, { type: "button", disabled: true }), el("small", "Not available yet."));
     }
     list.append(item);
   }
-  return list;
+  const wrap = el("div");
+  wrap.append(list, status);
+  return wrap;
 }
 
 let dispose = () => {};
 
-async function show(box, ring, { model, version, tier, fetchedAt, note }) {
+async function show(box, ring, { model, version, tier, reached, fetchedAt, note }) {
   dispose();
   const count = (from) => model.buildings.filter((b) => b.from === from).length;
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
   for (const line of [
     `Buildings: ${model.buildings.length}. Height as mapped: ${count("mapped")}. Worked out from storeys: ${count("storeys")}. Guessed (grey): ${count("guess")}.`,
-    `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
+    tier === 2
+      ? `Building outlines are official. Trees from the South Dublin survey: ${model.surveyed}${model.surveyed ? "" : " (it does not cover this area)"}. All trees shown: ${model.trees.length}.`
+      : `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
     "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
   ]) facts.append(el("li", line));
-  const credit = el("p", `Revision ${version}. Data \u00a9 OpenStreetMap contributors (ODbL), fetched ${fetchedAt.slice(0, 10)}. `, { className: "muted" });
+  const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
+    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
-  const again = el("button", "Check for newer map data", { type: "button" });
+  const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
+    el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }), facts, credit];
   const status = el("p", note ?? "", { role: "status" });
-  again.addEventListener("click", async () => {
-    again.disabled = true;
-    status.textContent = "Fetching. The current model stays if this fails.";
-    try {
-      await show(box, ring, await ask(ring, "refresh"));
-    } catch (error) {
-      console.error(error);
-      status.textContent = error.message;
-      again.disabled = false;
-    }
-  });
-  box.replaceChildren(el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage, el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }),
-    facts, credit, again, status, ladder(tier));
+  if (tier === 1) {
+    const again = el("button", "Check for newer map data", { type: "button" });
+    again.addEventListener("click", async () => {
+      again.disabled = true;
+      status.textContent = "Fetching. The current model stays if this fails.";
+      try {
+        await show(box, ring, await ask(ring, "refresh"));
+      } catch (error) {
+        console.error(error);
+        status.textContent = error.message;
+        again.disabled = false;
+      }
+    });
+    parts.push(again);
+  }
+  box.replaceChildren(...parts, status, ladder(box, ring, reached, tier));
   try {
     dispose = (await import("./viewer.js")).view(stage, model);
   } catch (error) {

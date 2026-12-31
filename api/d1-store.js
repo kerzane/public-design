@@ -21,15 +21,14 @@ export const d1Store = (db) => ({
   async removeSite(id) {
     await db.prepare("DELETE FROM sites WHERE id = ?").bind(id).run();
   },
-  async latest(key) {
-    const row = await db.prepare("SELECT version, category, tier, fetched_at, model, EXISTS (SELECT 1 FROM baselines r WHERE r.site_key = baselines.site_key AND r.raw IS NOT NULL) AS has_raw FROM baselines WHERE site_key = ? ORDER BY version DESC LIMIT 1").bind(key).first();
+  async latest(key, tier = null) {
+    const row = await db.prepare("SELECT version, category, tier, fetched_at, model, EXISTS (SELECT 1 FROM baselines r WHERE r.site_key = baselines.site_key AND r.raw IS NOT NULL) AS has_raw FROM baselines WHERE site_key = ?1 AND (?2 IS NULL OR tier = ?2) ORDER BY tier DESC, version DESC LIMIT 1").bind(key, tier).first();
     return row && { version: row.version, category: row.category, tier: row.tier, fetchedAt: row.fetched_at, model: await unpack(row.model), hasRaw: Boolean(row.has_raw) };
   },
-  async add({ key, version, fetchedAt, ring, model, raw }) {
+  async add({ key, tier, fetchedAt, ring, model, raw }) {
     const packed = await pack(raw);
-    // If two people build the same site at once, the first one wins.
-    await db.prepare("INSERT OR IGNORE INTO baselines (site_key, version, fetched_at, ring, model, raw) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(key, version, fetchedAt, JSON.stringify(ring), await pack(model), packed.byteLength > MAX_BLOB ? null : packed).run();
+    await db.prepare("INSERT INTO baselines (site_key, version, fetched_at, ring, model, raw, tier) SELECT ?1, COALESCE(MAX(version), 0) + 1, ?2, ?3, ?4, ?5, ?6 FROM baselines WHERE site_key = ?1")
+      .bind(key, fetchedAt, JSON.stringify(ring), await pack(model), packed.byteLength > MAX_BLOB ? null : packed, tier).run();
   },
   async removeModels(key) {
     await db.prepare("DELETE FROM baselines WHERE site_key = ?").bind(key).run();

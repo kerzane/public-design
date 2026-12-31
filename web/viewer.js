@@ -46,9 +46,12 @@ export function view(box, model) {
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
     scene.add(mesh);
   }
-  const add = (geometry, color, points, y) => points.forEach(([px, py]) => {
+  // Surveyed trees carry their own height and spread; other things are drawn at a standard size.
+  const add = (geometry, color, points, y) => points.forEach(([px, py, h, spread]) => {
     const mesh = new THREE.Mesh(geometry, paint(color));
-    mesh.position.set(px, y, -py);
+    const up = h ? h / 7.2 : 1, across = spread ? spread / 5.2 : 1;
+    mesh.scale.set(across, up, across);
+    mesh.position.set(px, y * up, -py);
     scene.add(mesh);
   });
   add(new THREE.CylinderGeometry(0.25, 0.3, 3, 6), "#75543a", model.trees, 1.5);
