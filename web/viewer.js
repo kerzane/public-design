@@ -4,7 +4,7 @@ import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
 import { water, bridged } from "./water.js";
-import { basins } from "./basins.js";
+import { basins, carve } from "./basins.js";
 import { watchPins } from "./pins.js";
 import { facade } from "./facade.js";
 import { furnish } from "./furnish.js";
@@ -30,7 +30,7 @@ export function view(box, model) {
   const dry = basins(model, (x, y) => level(terrain, x, y));
   const land = dry.height;
   // Ground-level surfaces stop at the edge of a dry basin; bridge decks carry on over it.
-  const cut = (triangles) => dry.list.length ? split(triangles, 1.2).filter((t) => !dry.within((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3)) : triangles;
+  const cut = (triangles) => carve(triangles, dry);
   const floor = terrain ? bridged(model, wet.wet, land) : land; // where you stand, including bridges
   const area = terrain && [terrain.x, terrain.y, terrain.x + (terrain.cols - 1) * terrain.step, terrain.y + (terrain.rows - 1) * terrain.step];
   // A flat shape laid over the ground, `lift` metres above it.

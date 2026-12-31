@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { basins, measure } from "../web/basins.js";
+import { basins, measure, carve } from "../web/basins.js";
 import { level } from "../web/ground.js";
 
 const ring = [[-20, -20], [20, -20], [20, 20], [-20, 20]];
@@ -22,4 +22,11 @@ test("a dry basin takes its levels from the ground, with a level quay up to the 
 test("ground with no drop still gets a bed below the rim", () => {
   const flat = { water: [ring], ground: { ...grid, z: grid.z.map(() => 1) } };
   assert.equal(measure(flat, 0).bed, -1.5);
+});
+
+test("cutting out a basin leaves distant ground in big pieces", () => {
+  const dry = basins({ ...model, basins: [measure(model, 0)] }, () => 0);
+  const out = carve([[[-2000, -30], [2000, -30], [0, 300]]], dry);
+  assert.ok(out.length < 20000, `${out.length} pieces`);
+  assert.ok(!out.some((t) => dry.within((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3)));
 });

@@ -1,7 +1,7 @@
 // Docks and ponds that the photos show to be dry: a bed below the surrounding ground, walled in.
 // The outline stays in model.water, so bridges still cross it and walkers still can't go in.
 // Model metres; no DOM here, so it can be tested.
-import { level } from "./ground.js";
+import { level, split } from "./ground.js";
 
 function inside(x, y, ring) {
   let hit = false;
@@ -47,4 +47,16 @@ export function basins(model, land) {
     return edge && !model.water.some((w) => inside(x, y, w)) ? Math.max(h, edge.rim) : h;
   };
   return { list, within, height };
+}
+
+// Removes the parts of ground-level triangles that lie over a basin. Only the pieces near one are
+// cut small: map shapes such as the river run for kilometres.
+export function carve(triangles, dry) {
+  let out = triangles;
+  for (const { ring } of dry.list) {
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+    const box = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
+    out = split(out, 1.2, box).filter((t) => !inside((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3, ring));
+  }
+  return out;
 }
