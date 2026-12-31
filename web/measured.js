@@ -1,6 +1,7 @@
 // Builds a tier 2 model from a tier 1 model, official building outlines (Tailte Éireann) and a
 // council tree survey. Both inputs are GeoJSON. No DOM or network here, so it can be tested.
 import { frame } from "./model.js";
+import { applyRecords } from "./records.js";
 
 const centre = (ring) => [0, 1].map((i) => ring.reduce((s, p) => s + p[i], 0) / ring.length);
 
@@ -104,7 +105,7 @@ export function groundGrid(ring, laserAt, wideAt = () => NaN) {
 }
 
 // `laser` maps an outline's GUID to its measured height; `heightAt` gives the ground height.
-export function toMeasured(base, ring, outlines, survey, laser = {}, heightAt = null, wideAt) {
+export function toMeasured(base, ring, outlines, survey, laser = {}, heightAt = null, wideAt, roofs = {}) {
   const { toXY } = frame(ring);
   const buildings = [];
   for (const f of outlines.features ?? []) {
@@ -119,8 +120,15 @@ export function toMeasured(base, ring, outlines, survey, laser = {}, heightAt = 
       const known = matches.filter((b) => b.from !== "guess").sort((a, b) => b.h - a.h)[0];
       const match = known ?? matches[0];
       const measured = laser[f.properties?.GUID];
-      buildings.push({ p, h: measured ?? match?.h ?? (area(p) < 120 ? 6 : 9),
-        from: measured ? "laser" : known?.from ?? "guess", name: match?.name });
+      const building = { p, h: measured ?? match?.h ?? (area(p) < 120 ? 6 : 9),
+        from: measured ? "laser" : known?.from ?? "guess", name: match?.name };
+      // A roof shape is a grid of heights above the ground, placed in the model's metres.
+      const shape = measured && roofs[f.properties?.GUID];
+      if (shape) {
+        const [x, y] = toXY(...shape.o);
+        building.roof = { x, y, step: 2, cols: shape.c, rows: shape.z.length / shape.c, z: shape.z.map((d) => d / 10) };
+      }
+      buildings.push(building);
     }
   }
   const surveyed = (survey.features ?? []).filter((f) => f.geometry?.type === "Point").map((f) => {
@@ -129,6 +137,7 @@ export function toMeasured(base, ring, outlines, survey, laser = {}, heightAt = 
   });
   // A mapped tree close to a surveyed one is taken to be the same tree.
   const extra = base.trees.filter(([x, y]) => !surveyed.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 4));
-  return { ...base, buildings, trees: [...surveyed, ...extra], surveyed: surveyed.length,
-    ground: heightAt ? groundGrid(ring, heightAt, wideAt) : null, method: 4 };
+  const recorded = applyRecords(buildings, toXY);
+  return { ...base, buildings: recorded.buildings, records: recorded.used, trees: [...surveyed, ...extra], surveyed: surveyed.length,
+    ground: heightAt ? groundGrid(ring, heightAt, wideAt) : null, method: 5 };
 }

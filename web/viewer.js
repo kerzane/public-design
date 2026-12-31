@@ -83,15 +83,40 @@ export function view(box, model) {
       lay([[a, b, c], [a, c, d]], road.walk ? "#b9b0a2" : "#8f8f93", road.walk ? 0.18 : 0.16);
     });
   }
+  // A building with a measured roof: the roof surface over the outline, and walls up to its edge.
+  function shaped(b, base, middle) {
+    const high = (x, y) => middle + Math.max(2, level(b.roof, x, y));
+    const at = ([x, y], h = high(x, y)) => new THREE.Vector3(x, h, -y);
+    const ring = b.p.map(([x, y]) => new THREE.Vector2(x, y));
+    if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse();
+    const faces = THREE.ShapeUtils.triangulateShape(ring, []).map((face) => face.map((i) => [ring[i].x, ring[i].y]));
+    const points = split(faces, 2.5).flatMap(([p, q, r]) =>
+      ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0 ? [p, r, q] : [p, q, r]).map((v) => at(v)));
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], length = p.distanceTo(q), n = Math.ceil(length / 2) || 1;
+      for (let k = 0; k < n; k++) {
+        const s = [p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n];
+        const t = [p.x + ((q.x - p.x) * (k + 1)) / n, p.y + ((q.y - p.y) * (k + 1)) / n];
+        points.push(at(s, base), at(t, base), at(t), at(s, base), at(t), at(s));
+      }
+    });
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
   for (const b of model.buildings) {
     // Heights are measured from the ground beside the building; walls reach down to its lowest corner.
     const under = b.p.map(([x, y]) => floor(x, y)).sort((m, n) => m - n);
-    const base = under[0], top = under[under.length >> 1] + b.h;
-    const geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: top - base, bevelEnabled: false });
+    const base = under[0], middle = under[under.length >> 1];
+    let geometry;
+    if (b.roof) geometry = shaped(b, base, middle);
+    else {
+      geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: middle + b.h - base, bevelEnabled: false });
+      geometry.rotateX(-Math.PI / 2).translate(0, base, 0);
+    }
     const mesh = new THREE.Mesh(geometry, paint(b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : "#c98f6d"));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = base;
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
+    // Only real creases are outlined, so a sloping roof isn't covered in triangle edges.
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, b.roof ? 35 : 1), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
     scene.add(mesh);
   }
   // Surveyed trees carry their own height and spread; other things are drawn at a standard size.
