@@ -1,5 +1,6 @@
-// The "Designs" part of a site page: build, keep and show the model of the site as it is now.
+// The "Status Quo" part of a site page: build, keep and show models of the site as it is now.
 import { MARGIN } from "./model.js";
+import { TIERS } from "./tiers.js";
 
 function el(tag, text, attrs = {}) {
   const node = Object.assign(document.createElement(tag), attrs);
@@ -28,9 +29,9 @@ export async function designs(box, ring) {
     return box.replaceChildren(el("p", "Could not check for a model."), retry);
   }
   if (found.model) return show(box, ring, found);
-  const button = el("button", "Create a model of the site today", { type: "button", className: "primary" });
+  const button = el("button", "Create the tier 1 model", { type: "button", className: "primary" });
   const status = el("p", "", { role: "status" });
-  box.replaceChildren(el("p", "No models yet. A first one can be built from public map data, showing what is there now. Anyone viewing this site will see it."), button, status);
+  box.replaceChildren(el("h3", "Status Quo"), el("p", "No models yet. Start with tier 1, built from public map data. Anyone viewing this site will see it."), button, status, ladder(0));
   button.addEventListener("click", async () => {
     button.disabled = true;
     status.textContent = "Collecting buildings, streets and trees. This can take half a minute.";
@@ -44,9 +45,23 @@ export async function designs(box, ring) {
   });
 }
 
+// The tiers in order, with the one step that can be taken next.
+function ladder(reached) {
+  const list = el("ol", "", { className: "tiers" });
+  for (const { tier, name, adds } of TIERS) {
+    const item = el("li", "", { className: tier <= reached ? "done" : "" });
+    item.append(el("strong", `Tier ${tier}: ${name}${tier === reached ? " (current)" : ""}`), el("small", adds));
+    if (reached && tier === reached + 1) {
+      item.append(el("button", `Proceed to tier ${tier}`, { type: "button", disabled: true }), el("small", "Not available yet."));
+    }
+    list.append(item);
+  }
+  return list;
+}
+
 let dispose = () => {};
 
-async function show(box, ring, { model, version, fetchedAt, note }) {
+async function show(box, ring, { model, version, tier, fetchedAt, note }) {
   dispose();
   const count = (from) => model.buildings.filter((b) => b.from === from).length;
   const stage = el("div", "", { className: "stage" });
@@ -57,7 +72,7 @@ async function show(box, ring, { model, version, fetchedAt, note }) {
     "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
   ]) facts.append(el("li", line));
-  const credit = el("p", `Version ${version}. Data \u00a9 OpenStreetMap contributors (ODbL), fetched ${fetchedAt.slice(0, 10)}. `, { className: "muted" });
+  const credit = el("p", `Revision ${version}. Data \u00a9 OpenStreetMap contributors (ODbL), fetched ${fetchedAt.slice(0, 10)}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const again = el("button", "Check for newer map data", { type: "button" });
   const status = el("p", note ?? "", { role: "status" });
@@ -72,8 +87,8 @@ async function show(box, ring, { model, version, fetchedAt, note }) {
       again.disabled = false;
     }
   });
-  box.replaceChildren(el("h3", "As it is today"), stage, el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }),
-    facts, credit, again, status);
+  box.replaceChildren(el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage, el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }),
+    facts, credit, again, status, ladder(tier));
   try {
     dispose = (await import("./viewer.js")).view(stage, model);
   } catch (error) {

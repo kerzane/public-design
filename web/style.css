@@ -30,3 +30,7 @@ header a { color: #14695a; }
 .danger { color: #a12b16; border-color: #d9a79e; }
 #site section div { margin: .5rem 0; }
 #site small { display: block; color: #5b6764; }
+.tiers { padding-left: 0; list-style: none; }
+.tiers li { border: 1px solid #d5dcda; border-radius: .5rem; padding: .6rem .75rem; margin: .5rem 0; color: #5b6764; }
+.tiers li.done { border-color: #14695a; color: inherit; }
+.tiers button { margin-top: .4rem; }
