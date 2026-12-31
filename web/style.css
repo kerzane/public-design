@@ -43,3 +43,5 @@ header a { color: #14695a; }
 .pad .ArrowDown { grid-column: 2; }
 .pad .ArrowRight { grid-column: 3; }
 @media (pointer: coarse) { .stage.walking .pad { display: grid; } }
+.applications li { margin-bottom: .75rem; }
+.applications summary { cursor: pointer; padding: .25rem 0; }

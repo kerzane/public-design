@@ -4,6 +4,7 @@ import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
 import { water, bridged } from "./water.js";
+import { watchPins } from "./pins.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -116,6 +117,33 @@ export function view(box, model) {
   });
   scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: "#c02a12" })));
 
+  // Numbered markers: the same size on screen at any distance, and hidden while walking.
+  const markers = new THREE.Group();
+  scene.add(markers);
+  const clearMarkers = () => {
+    for (const sprite of markers.children) { sprite.material.map.dispose(); sprite.material.dispose(); }
+    markers.clear();
+  };
+  const unwatch = watchPins((pins) => {
+    clearMarkers();
+    for (const { x, y, n } of pins) {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), pen = canvas.getContext("2d");
+      pen.fillStyle = "#14695a";
+      pen.beginPath(); pen.arc(32, 32, 30, 0, 2 * Math.PI); pen.fill();
+      pen.fillStyle = "#fff";
+      pen.font = "bold 32px sans-serif";
+      pen.textAlign = "center";
+      pen.textBaseline = "middle";
+      pen.fillText(String(n), 32, 34);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
+      sprite.scale.set(0.045, 0.045, 1);
+      sprite.position.set(x, floor(x, y) + 2, -y);
+      markers.add(sprite);
+    }
+  });
+
   const size = Math.max(60, ...model.site.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)]));
   camera.position.set(size * 0.9, size * 2, size * 2.6);
   controls.update();
@@ -130,11 +158,14 @@ export function view(box, model) {
   renderer.setAnimationLoop((now) => {
     nav.step(Math.min(0.1, (now - last) / 1000));
     last = now;
+    markers.visible = !nav.walking();
     renderer.render(scene, camera);
   });
   return () => {
     renderer.setAnimationLoop(null);
     nav.dispose();
+    unwatch();
+    clearMarkers();
     observer.disconnect();
     controls.dispose();
     renderer.dispose();
