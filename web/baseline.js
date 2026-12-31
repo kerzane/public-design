@@ -87,15 +87,16 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
   for (const line of [
-    `Buildings: ${model.buildings.length}. Height as mapped: ${count("mapped")}. Worked out from storeys: ${count("storeys")}. Guessed (grey): ${count("guess")}.`,
+    `Buildings: ${model.buildings.length}. ${tier === 2 ? `Height measured by laser in 2015: ${count("laser")}. ` : ""}Height as mapped: ${count("mapped")}. Worked out from storeys: ${count("storeys")}. Guessed (grey): ${count("guess")}.`,
     tier === 2
       ? `Building outlines are official. Trees from the South Dublin survey: ${model.surveyed}${model.surveyed ? "" : " (it does not cover this area)"}. All trees shown: ${model.trees.length}.`
       : `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
+    ...(count("laser") ? ["Laser heights are roof height above nearby low points, so changes since 2015 are missed."] : []),
     "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
   ]) facts.append(el("li", line));
   const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
-    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}. `, { className: "muted" });
+    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${count("laser") ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
     el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }), facts, credit];

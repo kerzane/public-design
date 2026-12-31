@@ -59,7 +59,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   try {
     if (next === 2) {
       raw = await fetchOfficial(frame(ring).bbox);
-      model = toMeasured(mapped.model, ring, raw.outlines, raw.trees);
+      model = toMeasured(mapped.model, ring, raw.outlines, raw.trees, raw.heights);
     } else {
       raw = await fetchMap(query(frame(ring).bbox));
       // The server reports a timed-out or oversized query in "remark" alongside partial data.

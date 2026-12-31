@@ -26,7 +26,8 @@ export function band(text) {
   return numbers ? numbers.slice(0, 2).reduce((a, b) => a + b) / Math.min(numbers.length, 2) : 0;
 }
 
-export function toMeasured(base, ring, outlines, survey) {
+// `laser` maps an outline's GUID to its measured height.
+export function toMeasured(base, ring, outlines, survey, laser = {}) {
   const { toXY } = frame(ring);
   const buildings = [];
   for (const f of outlines.features ?? []) {
@@ -40,7 +41,9 @@ export function toMeasured(base, ring, outlines, survey) {
       const matches = within.length ? within : base.buildings.filter((b) => inside(centre(p), b.p));
       const known = matches.filter((b) => b.from !== "guess").sort((a, b) => b.h - a.h)[0];
       const match = known ?? matches[0];
-      buildings.push({ p, h: match?.h ?? (area(p) < 120 ? 6 : 9), from: known?.from ?? "guess", name: match?.name });
+      const measured = laser[f.properties?.GUID];
+      buildings.push({ p, h: measured ?? match?.h ?? (area(p) < 120 ? 6 : 9),
+        from: measured ? "laser" : known?.from ?? "guess", name: match?.name });
     }
   }
   const surveyed = (survey.features ?? []).filter((f) => f.geometry?.type === "Point").map((f) => {
