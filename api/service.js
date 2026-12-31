@@ -2,6 +2,7 @@
 // `store` provides latest(key), add(row), removeModels(key), removeRaw(key) and countFetch(day). `fetchMap(query)` returns map data.
 import { problem } from "../web/geo.js";
 import { frame, query, toModel } from "../web/model.js";
+import { STATUS_QUO } from "../web/tiers.js";
 
 export const DAILY_FETCHES = 50;
 const REFRESH_AFTER = 24 * 60 * 60 * 1000;
@@ -23,7 +24,7 @@ export async function siteKey(ring) {
 }
 
 const reply = (status, body) => ({ status, body });
-const shown = (row, note) => reply(200, { version: row.version, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
+const shown = (row, note) => reply(200, { version: row.version, category: row.category ?? STATUS_QUO, tier: row.tier ?? 1, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
 
 export async function baseline({ ring: given, mode = "read" }, { store, fetchMap, now = () => new Date() }) {
   const ring = cleanRing(given);
