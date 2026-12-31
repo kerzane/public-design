@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { controls as navigation } from "./controls.js";
+import { MARGIN } from "./model.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -8,7 +10,7 @@ export function view(box, model) {
   box.replaceChildren(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#cfe0ee");
-  const camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 3000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.maxPolarAngle = Math.PI / 2.05;
   const sun = new THREE.DirectionalLight("#fff", 1.8);
@@ -71,9 +73,16 @@ export function view(box, model) {
     camera.updateProjectionMatrix();
   });
   observer.observe(box);
-  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN);
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    nav.step(Math.min(0.1, (now - last) / 1000));
+    last = now;
+    renderer.render(scene, camera);
+  });
   return () => {
     renderer.setAnimationLoop(null);
+    nav.dispose();
     observer.disconnect();
     controls.dispose();
     renderer.dispose();

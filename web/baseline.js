@@ -99,7 +99,7 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
     tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${count("laser") ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
-    el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }), facts, credit];
+    el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground: arrows walk and turn, A and D step sideways, Shift runs, drag to look. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
   const status = el("p", note ?? "", { role: "status" });
   if (tier === 1) {
     const again = el("button", "Check for newer map data", { type: "button" });
@@ -115,6 +115,22 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
       }
     });
     parts.push(again);
+  }
+  // Tier 2 models built before laser heights can be rebuilt; the old revision is kept.
+  if (tier === 2 && !model.method) {
+    const rebuild = el("button", "Rebuild with measured heights", { type: "button", className: "primary" });
+    rebuild.addEventListener("click", async () => {
+      rebuild.disabled = true;
+      status.textContent = "Rebuilding\u2026";
+      try {
+        await show(box, ring, await ask(ring, "upgrade"));
+      } catch (error) {
+        console.error(error);
+        status.textContent = error.message;
+        rebuild.disabled = false;
+      }
+    });
+    parts.push(rebuild);
   }
   box.replaceChildren(...parts, status, ladder(box, ring, reached, tier));
   try {

@@ -46,7 +46,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   if (mode === "upgrade") {
     if (!mapped) return reply(409, { error: "Create the tier 1 model first." });
     const done = await store.latest(key, 2);
-    if (done) return shown(done);
+    if (done?.model.method >= 2) return shown(done);
   } else {
     if (mapped && mode === "create") return shown(mapped);
     if (mapped && now() - new Date(mapped.fetchedAt) < REFRESH_AFTER) return shown(mapped, "This was fetched within the last day.");
