@@ -136,14 +136,14 @@ def building_round(n, model, walls, photos, ai):
         first += len(markers)
         height, width = pic.shape[:2]
         heading = photo.get("computed_compass_angle", 0)
-        about.append(f"Image {len(pictures) + 1}: taken {photo['date']}, believed to be {round(photo['xy'][0])} m east and {round(photo['xy'][1])} m north of the site centre, facing {round(heading)} degrees. Markers {', '.join(f"{k} ({'roof' if m[2] else 'ground'})" for k, m in markers.items())}.")
+        about.append(f"Photo {len(views) + 1} (images {len(pictures) + 1} clean and {len(pictures) + 2} marked): taken {photo['date']}, believed to be {round(photo['xy'][0])} m east and {round(photo['xy'][1])} m north of the site centre, facing {round(heading)} degrees. Markers {', '.join(f"{k} ({'roof' if m[2] else 'ground'})" for k, m in markers.items())}.")
         views.append((pid, photo, (width, height), markers))
-        pictures.append(picture)
+        pictures.extend([Image.fromarray(pic), picture])
     if not views:
         return None
-    prompt = ("Each street photo has a 3D model of one building drawn over it: red outlines are its walls and numbered yellow dots are its corners, at roof or ground level. The model's camera position and building height may be wrong, so the dots may be off. "
+    prompt = ("Each street photo comes twice: clean, then marked with a rough 3D model of one building. Red outlines are the model's walls and numbered yellow dots its corners, at roof or ground level. The model is out of line with the real building, often by a lot, so a dot is usually NOT on the corner it stands for. "
               + " ".join(about) +
-              " For each marker number, say where that same corner of the real building is in its photo: x from 0 (left edge) to 1000 (right edge), y from 0 (top) to 1000 (bottom). Set seen to false if that corner is hidden, out of frame, or you are not sure which real corner it is; a few sure points are better than many guesses. Then under missing list up to five things near this building that are clearly in the photos but that a plain model of walls would not have, such as a footbridge, steps, a different roof shape or a separate wing.")
+              " Use the marked image only to work out which real corner each number means. Then find that corner in the clean image, going by the edges of the building itself, and give its position there: x from 0 (left edge) to 1000 (right edge), y from 0 (top) to 1000 (bottom). Never copy the dot's position. Set seen to false if that corner is hidden, out of frame, or you are not sure which real corner it is; a few sure points are better than many guesses. Then under missing list up to five things near this building that are clearly in the photos but that a plain model of walls would not have, such as a footbridge, steps, a different roof shape or a separate wing.")
     answer = ai.ask(prompt, pictures, FORM)
     if not answer:
         return None
@@ -153,7 +153,7 @@ def building_round(n, model, walls, photos, ai):
         points = [(x, y, roof, found[k]["x"], found[k]["y"]) for k, (x, y, roof, _) in markers.items() if k in found]
         if len(points) >= 3:
             solved.append((pid, photo, size, points))
-    for (pid, photo, size, markers), picture in zip(views, pictures):
+    for (pid, photo, size, markers), picture in zip(views, pictures[1::2]):
         draw = ImageDraw.Draw(picture)
         for k, (*_, at) in markers.items():
             if k in found:
