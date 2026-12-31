@@ -1,5 +1,5 @@
 // What the API does, independent of where it is hosted and where things are stored.
-// `store` provides latest(key), add(row) and countFetch(day). `fetchMap(query)` returns map data.
+// `store` provides latest(key), add(row), removeModels(key), removeRaw(key) and countFetch(day). `fetchMap(query)` returns map data.
 import { problem } from "../web/geo.js";
 import { frame, query, toModel } from "../web/model.js";
 
@@ -23,12 +23,15 @@ export async function siteKey(ring) {
 }
 
 const reply = (status, body) => ({ status, body });
-const shown = (row, note) => reply(200, { version: row.version, fetchedAt: row.fetchedAt, model: row.model, note });
+const shown = (row, note) => reply(200, { version: row.version, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
 
 export async function baseline({ ring: given, mode = "read" }, { store, fetchMap, now = () => new Date() }) {
   const ring = cleanRing(given);
-  if (!ring || !["read", "create", "refresh"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
+  if (!ring || !["read", "create", "refresh", "delete-models", "delete-raw"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
   const key = await siteKey(ring);
+  // There are no accounts yet, so anyone who can reach the site can delete.
+  if (mode === "delete-models") { await store.removeModels(key); return reply(200, { model: null }); }
+  if (mode === "delete-raw") { await store.removeRaw(key); return reply(200, {}); }
   const have = await store.latest(key);
   if (mode === "read") return have ? shown(have) : reply(200, { model: null });
   if (have && mode === "create") return shown(have);

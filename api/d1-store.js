@@ -12,14 +12,20 @@ async function unpack(bytes) {
 
 export const d1Store = (db) => ({
   async latest(key) {
-    const row = await db.prepare("SELECT version, fetched_at, model FROM baselines WHERE site_key = ? ORDER BY version DESC LIMIT 1").bind(key).first();
-    return row && { version: row.version, fetchedAt: row.fetched_at, model: await unpack(row.model) };
+    const row = await db.prepare("SELECT version, fetched_at, model, EXISTS (SELECT 1 FROM baselines r WHERE r.site_key = baselines.site_key AND r.raw IS NOT NULL) AS has_raw FROM baselines WHERE site_key = ? ORDER BY version DESC LIMIT 1").bind(key).first();
+    return row && { version: row.version, fetchedAt: row.fetched_at, model: await unpack(row.model), hasRaw: Boolean(row.has_raw) };
   },
   async add({ key, version, fetchedAt, ring, model, raw }) {
     const packed = await pack(raw);
     // If two people build the same site at once, the first one wins.
     await db.prepare("INSERT OR IGNORE INTO baselines (site_key, version, fetched_at, ring, model, raw) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(key, version, fetchedAt, JSON.stringify(ring), await pack(model), packed.byteLength > MAX_BLOB ? null : packed).run();
+  },
+  async removeModels(key) {
+    await db.prepare("DELETE FROM baselines WHERE site_key = ?").bind(key).run();
+  },
+  async removeRaw(key) {
+    await db.prepare("UPDATE baselines SET raw = NULL WHERE site_key = ?").bind(key).run();
   },
   async countFetch(day) {
     const row = await db.prepare("INSERT INTO fetches (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1 RETURNING n").bind(day).first();

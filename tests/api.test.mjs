@@ -11,7 +11,9 @@ function world() {
   const deps = {
     store: {
       latest: async (key) => rows.filter((r) => r.key === key).at(-1),
-      add: async (row) => rows.push(row),
+      add: async (row) => rows.push({ ...row, hasRaw: true }),
+      removeModels: async (key) => rows.splice(0, rows.length, ...rows.filter((r) => r.key !== key)),
+      removeRaw: async (key) => rows.filter((r) => r.key === key).forEach((r) => { r.raw = null; r.hasRaw = false; }),
       countFetch: async () => ++n,
     },
     fetchMap: async () => { calls++; if (broken) throw new Error("busy"); return data; },
@@ -58,4 +60,14 @@ test("bad outlines are refused", () => {
   assert.equal(cleanRing("x"), null);
   assert.equal(cleanRing([[-6.3, 53.35], [-6.2, 53.35], [-6.2, 53.350001]]), null);
   assert.equal(cleanRing(ring).length, 3);
+});
+test("map data and models can be deleted separately, without fetching", async () => {
+  const w = world();
+  await run(w, "create");
+  await run(w, "delete-raw");
+  assert.equal(w.rows[0].raw, null);
+  assert.ok((await run(w, "read")).body.model);
+  await run(w, "delete-models");
+  assert.equal((await run(w, "read")).body.model, null);
+  assert.equal(w.calls(), 1);
 });

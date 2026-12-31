@@ -1,5 +1,5 @@
 import { hectares, overlaps, problem, MAX_HECTARES } from "./geo.js";
-import { KEY, loadMine as load, ringOf } from "./store.js";
+import { KEY, loadMine as load, ringOf, hiddenSamples, restoreSamples } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const collection = (features) => ({ type: "FeatureCollection", features });
@@ -12,7 +12,8 @@ let selected = null;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(mine)); return true; } catch { return false; }
 }
-const all = () => [...samples, ...mine];
+const hidden = new Set(hiddenSamples());
+const all = () => [...samples.filter((f) => !hidden.has(f.properties.id)), ...mine];
 
 const map = new maplibregl.Map({
   container: "map",
@@ -72,12 +73,6 @@ function drawPanel() {
       el("p", `${hectares(ringOf(selected)).toFixed(2)} hectares. Designs are not built yet.`, { className: "muted" }),
       el("a", "Open site page", { href: `site.html?id=${encodeURIComponent(selected.properties.id)}`, className: "button primary" }),
       button("Back to all projects", () => select(null)));
-    if (own) panel.append(button("Delete", () => {
-      if (!confirm("Delete this project?")) return;
-      mine = mine.filter((f) => f !== selected);
-      save();
-      select(null);
-    }));
     return;
   }
   panel.append(button("New project", () => { drawing = []; selected = null; refresh(); }, { className: "primary" }));
@@ -88,6 +83,7 @@ function drawPanel() {
     list.append(item);
   }
   panel.append(list);
+  if (hidden.size) panel.append(button("Restore deleted samples", () => { restoreSamples(); hidden.clear(); refresh(); }));
 }
 
 function drawForm(panel) {

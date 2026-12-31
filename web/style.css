@@ -27,3 +27,6 @@ header a { color: #14695a; }
 #site h2 { font-size: 1.1rem; margin-top: 1.5rem; }
 .stage { height: 60dvh; border-radius: .75rem; overflow: hidden; background: #e8ecea; }
 .stage canvas { display: block; touch-action: none; }
+.danger { color: #a12b16; border-color: #d9a79e; }
+#site section div { margin: .5rem 0; }
+#site small { display: block; color: #5b6764; }

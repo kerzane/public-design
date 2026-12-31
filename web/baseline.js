@@ -8,7 +8,7 @@ function el(tag, text, attrs = {}) {
 }
 
 // The server builds and keeps models, so everyone sees the same one.
-async function ask(ring, mode) {
+export async function ask(ring, mode) {
   const response = await fetch("api/baseline", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ring, mode }), signal: AbortSignal.timeout(60000) });
   const body = await response.json();
@@ -47,6 +47,7 @@ export async function designs(box, ring) {
 let dispose = () => {};
 
 async function show(box, ring, { model, version, fetchedAt, note }) {
+  dispose();
   const count = (from) => model.buildings.filter((b) => b.from === from).length;
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
@@ -71,7 +72,6 @@ async function show(box, ring, { model, version, fetchedAt, note }) {
       again.disabled = false;
     }
   });
-  dispose();
   box.replaceChildren(el("h3", "As it is today"), stage, el("p", "Drag to turn, pinch or scroll to zoom.", { className: "muted" }),
     facts, credit, again, status);
   try {
