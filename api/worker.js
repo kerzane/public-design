@@ -2,7 +2,9 @@
 import { baseline } from "./service.js";
 import { d1Store } from "./d1-store.js";
 
-const MAP_SOURCE = "https://overpass-api.de/api/interpreter";
+// Its operators allow use by any project. overpass-api.de is meant for OpenStreetMap editors and
+// refused requests from Cloudflare.
+const MAP_SOURCE = "https://overpass.private.coffee/api/interpreter";
 
 export default {
   async fetch(request, env) {
