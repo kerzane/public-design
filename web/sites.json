@@ -1,0 +1,110 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "smithfield",
+    "name": "Smithfield Square",
+    "idea": "Sample idea: more shade, seating and planting."
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.2787,
+       53.347
+      ],
+      [
+       -6.2778,
+       53.347
+      ],
+      [
+       -6.2778,
+       53.349
+      ],
+      [
+       -6.2787,
+       53.349
+      ],
+      [
+       -6.2787,
+       53.347
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "wolfe-tone",
+    "name": "Wolfe Tone Square",
+    "idea": "Sample idea: a play area and a small stage."
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.2678,
+       53.3483
+      ],
+      [
+       -6.2667,
+       53.3483
+      ],
+      [
+       -6.2667,
+       53.349
+      ],
+      [
+       -6.2678,
+       53.349
+      ],
+      [
+       -6.2678,
+       53.3483
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "grand-canal",
+    "name": "Grand Canal Square",
+    "idea": "Sample idea: steps and seating by the water."
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.2397,
+       53.3437
+      ],
+      [
+       -6.2385,
+       53.3437
+      ],
+      [
+       -6.2385,
+       53.3445
+      ],
+      [
+       -6.2397,
+       53.3445
+      ],
+      [
+       -6.2397,
+       53.3437
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
