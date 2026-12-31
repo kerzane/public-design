@@ -1,6 +1,6 @@
 // Keyboard, drag and on-screen controls for a model:
-// overview: arrows move, Shift+arrows orbit, Q/E down/up, +/- zoom, Home resets.
-// walking: arrows walk and turn, A/D sidestep, Shift runs, PgUp/PgDn or drag to look, F exits.
+// both views: up/down move, left/right turn, A/D sidestep, Shift is faster, PgUp/PgDn look up/down.
+// overview only: Q/E lower and raise, +/- zoom, Home resets. F switches between the two.
 import * as THREE from "three";
 import { move, freeSpot } from "./walk.js";
 
@@ -113,16 +113,22 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor, de
         camera.position.z + (-Math.cos(yaw) * ahead - Math.sin(yaw) * side) * speed);
       return;
     }
-    const offset = camera.position.clone().sub(orbit.target), distance = offset.length();
-    if (shift && (turn || ahead)) {
-      const s = new THREE.Spherical().setFromVector3(offset);
-      s.theta += turn * 1.3 * dt;
-      s.phi = Math.max(0.05, Math.min(Math.PI * 0.499, s.phi - ahead * dt));
-      camera.position.copy(orbit.target).add(offset.setFromSpherical(s));
-    } else if (ahead || turn) {
+    const side = held("KeyD") - held("KeyA"), tilt = held("PageUp") - held("PageDown");
+    const distance = camera.position.distanceTo(orbit.target), fast = shift ? 2.6 : 1;
+    if (turn || tilt) {
+      // Turn and look from where you are, as on foot. The view stays a little below level.
+      const view = new THREE.Spherical().setFromVector3(orbit.target.clone().sub(camera.position));
+      view.theta -= turn * 1.5 * dt;
+      view.phi = Math.max(Math.PI / 2 + 0.06, Math.min(Math.PI - 0.05, view.phi - tilt * 1.2 * dt));
+      const gaze = new THREE.Vector3().setFromSphericalCoords(1, view.phi, view.theta);
+      // Keep the pivot for mouse dragging on whatever ground is now in the middle of the view.
+      const reach = Math.max(5, Math.min(600, camera.position.y / -gaze.y));
+      orbit.target.copy(camera.position).addScaledVector(gaze, reach);
+    }
+    if (ahead || side) {
       const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-      const shiftBy = new THREE.Vector3(forward.x * ahead - forward.z * turn, 0, forward.z * ahead + forward.x * turn)
-        .multiplyScalar(Math.max(2, distance * 0.7) * dt);
+      const shiftBy = new THREE.Vector3(forward.x * ahead - forward.z * side, 0, forward.z * ahead + forward.x * side)
+        .multiplyScalar(Math.max(2, distance * 0.7) * fast * dt);
       camera.position.add(shiftBy);
       orbit.target.add(shiftBy);
     }
