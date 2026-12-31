@@ -62,10 +62,18 @@ export function view(box, model) {
   const size = Math.max(60, ...model.site.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)]));
   camera.position.set(size * 0.9, size * 2, size * 2.6);
   controls.update();
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     renderer.setSize(box.clientWidth, box.clientHeight);
     camera.aspect = box.clientWidth / box.clientHeight;
     camera.updateProjectionMatrix();
-  }).observe(box);
+  });
+  observer.observe(box);
   renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  return () => {
+    renderer.setAnimationLoop(null);
+    observer.disconnect();
+    controls.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  };
 }
