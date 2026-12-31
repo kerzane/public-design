@@ -417,7 +417,7 @@ def read_site(name, ring, key, hand, ai, dry_run):
         spot = deepest(ring_m) if abs(area(ring_m)) < 40000 else None
         if not spot or math.hypot(*spot) > 120:
             continue
-        views = towards(photos, ring_m, 4)
+        views = towards(photos, ring_m, 6)
         print("water area of", round(abs(area(ring_m))), "m2 at", [round(v) for v in spot], "views", len(views))
         if len(views) < 2:
             continue
