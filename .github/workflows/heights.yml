@@ -1,0 +1,16 @@
+# One-off data preparation, run by hand by pushing the heights-job branch.
+name: heights
+on:
+  push:
+    branches: [heights-job]
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSfL --retry 3 -o t.zip https://gsi.geodata.gov.ie/downloads/lidar/NYU_30795.zip
+          ls -l t.zip
+          unzip -l t.zip
+          unzip -q t.zip -d t
+          sudo apt-get install -qq -y gdal-bin >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -qq -y gdal-bin >/dev/null)
+          find t -iname '*.tif' | while read f; do echo "== $f"; gdalinfo -mm "$f" | grep -E "Size is|Pixel Size|Upper Left|Lower Right|ID\[\"EPSG|NoData|Computed|Type="; done
