@@ -11,14 +11,15 @@ function world() {
   let n = 0, calls = 0, time = new Date("2027-01-01T10:00:00Z"), broken = false;
   const deps = {
     store: {
-      latest: async (key) => rows.filter((r) => r.key === key).at(-1),
-      add: async (row) => rows.push({ ...row, hasRaw: true }),
+      latest: async (key, tier) => rows.filter((r) => r.key === key && (!tier || r.tier === tier)).sort((a, b) => a.tier - b.tier || a.version - b.version).at(-1),
+      add: async (row) => rows.push({ ...row, version: 1 + rows.filter((r) => r.key === row.key).length, hasRaw: true }),
       removeModels: async (key) => rows.splice(0, rows.length, ...rows.filter((r) => r.key !== key)),
       removeRaw: async (key) => rows.filter((r) => r.key === key).forEach((r) => { r.raw = null; r.hasRaw = false; }),
       countFetch: async () => ++n,
     },
     fetchMap: async () => { calls++; if (broken) throw new Error("busy"); return data; },
     now: () => time,
+    fetchOfficial: async () => ({ outlines: { features: [{ geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } }] }, trees: { features: [] } }),
   };
   return { rows, deps, calls: () => calls, later: () => { time = new Date("2027-01-03T10:00:00Z"); },
     break: () => { broken = true; }, spend: () => { n = DAILY_FETCHES; } };
@@ -84,4 +85,15 @@ test("sites are added, listed and deleted", async () => {
   assert.equal((await listSites(store)).body.sites[0].properties.name, "My site");
   await send({ action: "delete", id });
   assert.deepEqual((await listSites(store)).body, { sites: [] });
+});
+test("tier 2 needs tier 1, is built once, and tier 1 stays readable", async () => {
+  const w = world();
+  assert.equal((await run(w, "upgrade")).status, 409);
+  await run(w, "create");
+  const up = (await run(w, "upgrade")).body;
+  assert.deepEqual([up.tier, up.reached, up.version, up.model.buildings.length], [2, 2, 2, 1]);
+  await run(w, "upgrade");
+  assert.equal(w.rows.length, 2);
+  assert.equal((await baseline({ ring, mode: "read", tier: 1 }, w.deps)).body.tier, 1);
+  assert.equal((await run(w, "read")).body.tier, 2);
 });

@@ -1,7 +1,9 @@
 // What the API does, independent of where it is hosted and where things are stored.
-// `store` provides latest(key), add(row), removeModels(key), removeRaw(key) and countFetch(day). `fetchMap(query)` returns map data.
+// `store` provides latest(key, tier), add(row), removeModels(key), removeRaw(key) and countFetch(day).
+// `fetchMap(query)` returns map data; `fetchOfficial(bbox)` returns official outlines and tree survey.
 import { problem } from "../web/geo.js";
 import { frame, query, toModel } from "../web/model.js";
+import { toMeasured } from "../web/measured.js";
 import { STATUS_QUO } from "../web/tiers.js";
 
 export const DAILY_FETCHES = 50;
@@ -24,33 +26,52 @@ export async function siteKey(ring) {
 }
 
 const reply = (status, body) => ({ status, body });
-const shown = (row, note) => reply(200, { version: row.version, category: row.category ?? STATUS_QUO, tier: row.tier ?? 1, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
-
-export async function baseline({ ring: given, mode = "read" }, { store, fetchMap, now = () => new Date() }) {
+export async function baseline({ ring: given, mode = "read", tier }, { store, fetchMap, fetchOfficial, now = () => new Date() }) {
   const ring = cleanRing(given);
-  if (!ring || !["read", "create", "refresh", "delete-models", "delete-raw"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
+  if (!ring || !["read", "create", "refresh", "upgrade", "delete-models", "delete-raw"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
   const key = await siteKey(ring);
   // There are no accounts yet, so anyone who can reach the site can delete.
   if (mode === "delete-models") { await store.removeModels(key); return reply(200, { model: null }); }
   if (mode === "delete-raw") { await store.removeRaw(key); return reply(200, {}); }
-  const have = await store.latest(key);
-  if (mode === "read") return have ? shown(have) : reply(200, { model: null });
-  if (have && mode === "create") return shown(have);
-  if (have && now() - new Date(have.fetchedAt) < REFRESH_AFTER) return shown(have, "This was fetched within the last day.");
+
+  // Sends one stored model, saying which is the highest tier this site has reached.
+  const shown = async (row, note) => reply(200, { version: row.version, category: row.category ?? STATUS_QUO, tier: row.tier ?? 1,
+    reached: (await store.latest(key))?.tier ?? 1, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
+
+  if (mode === "read") {
+    const row = await store.latest(key, [1, 2].includes(tier) ? tier : undefined);
+    return row ? shown(row) : reply(200, { model: null });
+  }
+  const mapped = await store.latest(key, 1);
+  if (mode === "upgrade") {
+    if (!mapped) return reply(409, { error: "Create the tier 1 model first." });
+    const done = await store.latest(key, 2);
+    if (done) return shown(done);
+  } else {
+    if (mapped && mode === "create") return shown(mapped);
+    if (mapped && now() - new Date(mapped.fetchedAt) < REFRESH_AFTER) return shown(mapped, "This was fetched within the last day.");
+  }
 
   const fetchedAt = now().toISOString();
   if ((await store.countFetch(fetchedAt.slice(0, 10))) > DAILY_FETCHES) return reply(429, { error: "The daily limit for new map data has been reached. Try tomorrow." });
+  const next = mode === "upgrade" ? 2 : 1;
   let raw, model;
   try {
-    raw = await fetchMap(query(frame(ring).bbox));
-    // The server reports a timed-out or oversized query in "remark" alongside partial data.
-    if (raw.remark) throw new Error(raw.remark);
-    model = toModel(raw, ring);
+    if (next === 2) {
+      raw = await fetchOfficial(frame(ring).bbox);
+      model = toMeasured(mapped.model, ring, raw.outlines, raw.trees);
+    } else {
+      raw = await fetchMap(query(frame(ring).bbox));
+      // The server reports a timed-out or oversized query in "remark" alongside partial data.
+      if (raw.remark) throw new Error(raw.remark);
+      model = toModel(raw, ring);
+    }
   } catch (error) {
     console.error(error.message);
-    return reply(502, { error: "The free map data server did not answer. Try again in a minute." });
+    return reply(502, { error: "The open data server did not answer. Try again in a minute." });
   }
+  if (next === 2 && !model.buildings.length) return reply(422, { error: "There are no official building outlines here." });
   if (!model.buildings.length && !model.roads.length) return reply(422, { error: "Nothing is mapped here yet." });
-  await store.add({ key, version: (have?.version ?? 0) + 1, fetchedAt, ring, model, raw });
-  return shown(await store.latest(key));
+  await store.add({ key, tier: next, fetchedAt, ring, model, raw });
+  return shown(await store.latest(key, next));
 }
