@@ -46,7 +46,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   if (mode === "upgrade") {
     if (!mapped) return reply(409, { error: "Create the tier 1 model first." });
     const done = await store.latest(key, 2);
-    if (done?.model.method >= 2) return shown(done);
+    if (done?.model.method >= 3) return shown(done);
   } else {
     if (mapped && mode === "create") return shown(mapped);
     if (mapped && now() - new Date(mapped.fetchedAt) < REFRESH_AFTER) return shown(mapped, "This was fetched within the last day.");
@@ -59,7 +59,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   try {
     if (next === 2) {
       raw = await fetchOfficial(frame(ring).bbox);
-      model = toMeasured(mapped.model, ring, raw.outlines, raw.trees, raw.heights);
+      model = toMeasured(mapped.model, ring, raw.outlines, raw.trees, raw.heights, raw.ground);
     } else {
       raw = await fetchMap(query(frame(ring).bbox));
       // The server reports a timed-out or oversized query in "remark" alongside partial data.
@@ -72,6 +72,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   }
   if (next === 2 && !model.buildings.length) return reply(422, { error: "There are no official building outlines here." });
   if (!model.buildings.length && !model.roads.length) return reply(422, { error: "Nothing is mapped here yet." });
+  if (raw.ground) delete raw.ground;
   await store.add({ key, tier: next, fetchedAt, ring, model, raw });
   return shown(await store.latest(key, next));
 }
