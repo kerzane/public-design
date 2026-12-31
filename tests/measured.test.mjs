@@ -22,3 +22,8 @@ test("surveyed trees replace mapped ones nearby", () => {
   assert.equal(model.trees.length, 2);
   assert.equal(model.surveyed, 1);
 });
+test("a laser height wins over the mapped one", () => {
+  const f = { ...outline, properties: { GUID: "a" } };
+  const b = toMeasured({ buildings: [], trees: [] }, ring, { features: [f] }, {}, { a: 14.2 }).buildings[0];
+  assert.deepEqual([b.h, b.from], [14.2, "laser"]);
+});

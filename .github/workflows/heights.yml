@@ -4,13 +4,15 @@ on:
   push:
     branches: [heights-job]
 jobs:
-  inspect:
+  measure:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy rasterio shapely
+      - run: python tools/heights.py
       - run: |
-          curl -sSfL --retry 3 -o t.zip https://gsi.geodata.gov.ie/downloads/lidar/NYU_30795.zip
-          ls -l t.zip
-          unzip -l t.zip
-          unzip -q t.zip -d t
-          sudo apt-get install -qq -y gdal-bin >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -qq -y gdal-bin >/dev/null)
-          find t -iname '*.tif' | while read f; do echo "== $f"; gdalinfo -mm "$f" | grep -E "Size is|Pixel Size|Upper Left|Lower Right|ID\[\"EPSG|NoData|Computed|Type="; done
+          du -sh web/heights
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add web/heights && git commit -qm "Add building heights measured from the 2015 laser scan" && git push
