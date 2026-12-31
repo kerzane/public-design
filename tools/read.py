@@ -416,6 +416,7 @@ def read_site(name, ring, key, hand, ai, dry_run):
         if not spot or math.hypot(*spot) > 120:
             continue
         views = towards(photos, ring_m, 4)
+        print("water area of", round(abs(area(ring_m))), "m2 at", [round(v) for v in spot], "views", len(views))
         if len(views) < 2:
             continue
         pictures = [Image.fromarray(photos.image(p["id"])) for p in views]
@@ -482,7 +483,7 @@ def main():
         print("nothing to read" if not todo else "the daily limit of sites has been reached")
         return
     ai = None if args.dry else Model()
-    hand = [[float(a), float(b)] for a, b in re.findall(r'"at": \[\s*(-6\.\d+),\s*(53\.\d+)\s*\],\s*"(?:face|years|name)"', (OUT.parent / "readings.js").read_text())]
+    hand = [] if args.dry else [[float(a), float(b)] for a, b in re.findall(r'"at": \[\s*(-6\.\d+),\s*(53\.\d+)\s*\],\s*"(?:face|years|name)"', (OUT.parent / "readings.js").read_text())]
     for name, ring, key in todo[: 1 if args.dry else max(0, left)]:
         read_site(name, ring, key, hand, ai, args.dry)
     if ai:
