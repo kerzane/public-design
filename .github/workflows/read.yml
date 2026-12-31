@@ -19,17 +19,20 @@ on:
         description: One correction round on one site, publishing nothing
         type: boolean
         default: false
+      model:
+        description: LiteLLM model name, for this run only
+        required: false
 permissions:
   contents: write
   actions: write
-concurrency: read-photos
+concurrency: ${{ (inputs.trial || inputs.refine) && github.run_id || 'read-photos' }}
 jobs:
   read:
     runs-on: ubuntu-latest
     env:
       MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '' || (secrets.OPENROUTER_API_KEY != '' && vars.READ_MODEL != '') }}
-      READ_MODEL: ${{ vars.READ_MODEL }}
+      READ_MODEL: ${{ inputs.model || vars.READ_MODEL }}
       SITE: ${{ inputs.site }}
       DRY: ${{ inputs.dry && '--dry' || (inputs.trial || inputs.refine) && '--trial' || '' }}
       SCRIPT: ${{ inputs.refine && 'tools/refine.py' || 'tools/read.py' }}
