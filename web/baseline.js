@@ -101,7 +101,7 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
     tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
-    el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground: arrows walk and turn, A and D step sideways, Shift runs, drag to look. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
+    el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground. Keys work the same in both views: up and down arrows move, left and right turn, A and D step sideways, Shift is faster, Page Up and Page Down look up and down. From above, Q and E lower and raise you. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
   const status = el("p", note ?? "", { role: "status" });
   if (tier === 1) {
     const again = el("button", "Check for newer map data", { type: "button" });
