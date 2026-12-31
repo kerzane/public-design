@@ -9,10 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: pip install numpy pillow && python3 tools/survey.py
+      - run: pip install numpy pillow && python3 tools/extras.py
         env:
           MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
-      - run: |
+      - if: false
+        run: |
           git config user.name "facade job"
           git config user.email "actions@github.com"
           git checkout --orphan out && git rm -rfq . && git add survey
