@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { move, freeSpot } from "./walk.js";
 
-const EYE = 1.79, SPEED = 1.7;
+// Metres per second. Twice a real walking pace, which suits open spaces; lower it if walking indoors is added.
+const EYE = 1.79, SPEED = 3.4;
 const KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE",
   "PageUp", "PageDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
