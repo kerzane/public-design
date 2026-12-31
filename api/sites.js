@@ -1,26 +1,20 @@
 // The list of sites, independent of hosting and storage.
-// `store` provides listSites(), addSite(site), removeSite(id), hideSample(id), hiddenSamples(), restoreSamples().
+// `store` provides listSites(), addSite(site) and removeSite(id).
 import { cleanRing } from "./service.js";
 
 export const MAX_SITES = 200;
 const SITE_ID = /^[0-9a-f-]{8,64}$/i;
-const SAMPLE_ID = /^[a-z-]{1,40}$/;
 
 const reply = (status, body) => ({ status, body });
 const feature = ({ id, name, ring }) => ({ type: "Feature", properties: { id, name }, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } });
 
 export async function listSites(store) {
-  return reply(200, { sites: (await store.listSites()).map(feature), hidden: await store.hiddenSamples() });
+  return reply(200, { sites: (await store.listSites()).map(feature) });
 }
 
 export async function changeSites(input, { store, now = () => new Date() }) {
   const { action, id } = input;
-  if (action === "restore") { await store.restoreSamples(); return reply(200, {}); }
   if (action === "delete" && SITE_ID.test(id)) { await store.removeSite(id); return reply(200, {}); }
-  if (action === "delete" && SAMPLE_ID.test(id)) {
-    if ((await store.hiddenSamples()).length < 20) await store.hideSample(id);
-    return reply(200, {});
-  }
   if (action === "add") {
     const ring = cleanRing(input.ring);
     const name = typeof input.name === "string" ? input.name.trim().slice(0, 80) : "";

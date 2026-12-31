@@ -21,16 +21,6 @@ export const d1Store = (db) => ({
   async removeSite(id) {
     await db.prepare("DELETE FROM sites WHERE id = ?").bind(id).run();
   },
-  async hiddenSamples() {
-    const { results } = await db.prepare("SELECT id FROM hidden_samples").all();
-    return results.map((r) => r.id);
-  },
-  async hideSample(id) {
-    await db.prepare("INSERT OR IGNORE INTO hidden_samples (id) VALUES (?)").bind(id).run();
-  },
-  async restoreSamples() {
-    await db.prepare("DELETE FROM hidden_samples").run();
-  },
   async latest(key) {
     const row = await db.prepare("SELECT version, fetched_at, model, EXISTS (SELECT 1 FROM baselines r WHERE r.site_key = baselines.site_key AND r.raw IS NOT NULL) AS has_raw FROM baselines WHERE site_key = ? ORDER BY version DESC LIMIT 1").bind(key).first();
     return row && { version: row.version, fetchedAt: row.fetched_at, model: await unpack(row.model), hasRaw: Boolean(row.has_raw) };
