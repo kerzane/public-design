@@ -72,11 +72,10 @@ test("map data and models can be deleted separately, without fetching", async ()
   assert.equal((await run(w, "read")).body.model, null);
   assert.equal(w.calls(), 1);
 });
-test("sites are added, listed and deleted; samples are hidden and restored", async () => {
-  const sites = new Map(), hidden = new Set();
+test("sites are added, listed and deleted", async () => {
+  const sites = new Map();
   const store = {
     listSites: async () => [...sites.values()], addSite: async (s) => sites.set(s.id, s), removeSite: async (i) => sites.delete(i),
-    hiddenSamples: async () => [...hidden], hideSample: async (i) => hidden.add(i), restoreSamples: async () => hidden.clear(),
   };
   const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
   const send = (input) => changeSites(input, { store });
@@ -84,8 +83,5 @@ test("sites are added, listed and deleted; samples are hidden and restored", asy
   assert.equal((await send({ action: "add", id: "smithfield", name: "x", ring })).status, 400);
   assert.equal((await listSites(store)).body.sites[0].properties.name, "My site");
   await send({ action: "delete", id });
-  await send({ action: "delete", id: "smithfield" });
-  assert.deepEqual((await listSites(store)).body, { sites: [], hidden: ["smithfield"] });
-  await send({ action: "restore" });
-  assert.deepEqual((await listSites(store)).body.hidden, []);
+  assert.deepEqual((await listSites(store)).body, { sites: [] });
 });

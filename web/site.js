@@ -12,7 +12,7 @@ function el(tag, text) {
 }
 
 // The delete choices. Each says what it keeps, and asks before doing anything.
-function manage(box, ring, own) {
+function manage(box, ring) {
   const section = el("section");
   const status = el("p");
   status.setAttribute("role", "status");
@@ -37,7 +37,7 @@ function manage(box, ring, own) {
     section.append(row);
   };
   const leave = async () => { await removeSite(id); location.href = "./"; };
-  const siteNote = own ? "Removes its name and outline from the server." : "Hides this sample. You can restore it from the home page.";
+  const siteNote = "Removes its name and outline from the server.";
   section.append(el("h2", "Delete"));
   action("Delete models", "Removes every version of the model and its map data from the server. The site stays.", async () => {
     await ask(ring, "delete-models");
@@ -59,14 +59,10 @@ function manage(box, ring, own) {
 }
 
 async function find() {
-  const saved = await loadSites();
-  const own = saved.sites.find((f) => f.properties.id === id);
-  if (own) return { site: own, own: true };
-  const samples = (await (await fetch("sites.json")).json()).features;
-  return { site: samples.find((f) => f.properties.id === id && !saved.hidden.includes(id)), own: false };
+  return (await loadSites()).find((f) => f.properties.id === id);
 }
 
-function show({ site, own }) {
+function show(site) {
   const mapBox = document.getElementById("map");
   if (!site) {
     mapBox.remove();
@@ -79,11 +75,10 @@ function show({ site, own }) {
   document.title = `${site.properties.name}: Public design platform`;
   main.replaceChildren(
     el("h1", site.properties.name),
-    el("p", own ? "Your project." : `${site.properties.idea} This is a made-up placeholder.`),
     el("p", `${hectares(ring).toFixed(2)} hectares.`),
     el("h2", "Designs"), box,
     el("h2", "Discussion"), el("p", "Comments are not available yet."));
-  main.append(manage(box, ring, own));
+  main.append(manage(box, ring));
   designs(box, ring);
 
   const bounds = new maplibregl.LngLatBounds();

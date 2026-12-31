@@ -1,17 +1,14 @@
 import { hectares, overlaps, problem, MAX_HECTARES } from "./geo.js";
-import { loadSites, addSite, ringOf, restoreSamples } from "./store.js";
+import { loadSites, addSite, ringOf } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const collection = (features) => ({ type: "FeatureCollection", features });
 
-let samples = [];
-let mine = [];
+let sites = [];
 let problemText = "";
 let drawing = null; // array of corners while drawing
 let selected = null;
 
-const hidden = new Set();
-const all = () => [...samples.filter((f) => !hidden.has(f.properties.id)), ...mine];
 
 const map = new maplibregl.Map({
   container: "map",
@@ -28,13 +25,13 @@ function el(tag, text, attrs = {}) {
 }
 
 function refresh() {
-  map.getSource("sites")?.setData(collection(all().map((f) => ({
-    ...f, properties: { ...f.properties, selected: f === selected, mine: mine.includes(f) },
+  map.getSource("sites")?.setData(collection(sites.map((f) => ({
+    ...f, properties: { ...f.properties, selected: f === selected },
   }))));
-  map.getSource("dots")?.setData(collection(all().map((f) => {
+  map.getSource("dots")?.setData(collection(sites.map((f) => {
     const ring = ringOf(f);
     const mean = (i) => ring.reduce((sum, p) => sum + p[i], 0) / ring.length;
-    return { type: "Feature", properties: { id: f.properties.id, mine: mine.includes(f) }, geometry: { type: "Point", coordinates: [mean(0), mean(1)] } };
+    return { type: "Feature", properties: { id: f.properties.id }, geometry: { type: "Point", coordinates: [mean(0), mean(1)] } };
   })));
   const pts = drawing ?? [];
   const shapes = pts.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
@@ -65,9 +62,7 @@ function drawPanel() {
   panel.classList.toggle("drawing", Boolean(drawing));
   if (drawing) return drawForm(panel);
   if (selected) {
-    const own = mine.includes(selected);
     panel.append(el("h2", selected.properties.name),
-      el("p", own ? "Your project." : selected.properties.idea),
       el("p", `${hectares(ringOf(selected)).toFixed(2)} hectares. Designs are not built yet.`, { className: "muted" }),
       el("a", "Open site page", { href: `site.html?id=${encodeURIComponent(selected.properties.id)}`, className: "button primary" }),
       button("Back to all projects", () => select(null)));
@@ -76,16 +71,12 @@ function drawPanel() {
   panel.append(button("New project", () => { drawing = []; selected = null; refresh(); }, { className: "primary" }));
   if (problemText) panel.append(el("p", problemText, { className: "warn" }));
   const list = el("ul");
-  for (const f of all()) {
+  for (const f of sites) {
     const item = el("li");
-    item.append(button(`${f.properties.name}${mine.includes(f) ? " (yours)" : " (sample)"}`, () => select(f)));
+    item.append(button(f.properties.name, () => select(f)));
     list.append(item);
   }
   panel.append(list);
-  if (hidden.size) panel.append(button("Restore deleted samples", async () => {
-    try { await restoreSamples(); hidden.clear(); problemText = ""; } catch (error) { problemText = error.message; }
-    refresh();
-  }));
 }
 
 function drawForm(panel) {
@@ -94,7 +85,7 @@ function drawForm(panel) {
   panel.append(el("h2", "Outline your site"), el("p", `Tap the map to add each corner.${size}`));
   if (issue) panel.append(el("p", issue, { className: "warn" }));
   if (drawing.length > 2) {
-    const near = all().filter((f) => overlaps(drawing, ringOf(f)));
+    const near = sites.filter((f) => overlaps(drawing, ringOf(f)));
     if (near.length) {
       panel.append(el("p", "This overlaps an existing project. You could join it instead:"));
       near.forEach((f) => panel.append(button(f.properties.name, () => { drawing = null; select(f); })));
@@ -118,7 +109,7 @@ function drawForm(panel) {
       alert(error.message); // the outline stays on screen to try again
       return;
     }
-    mine.push(feature);
+    sites.push(feature);
     drawing = null;
     delete panel.dataset.name;
     select(feature);
@@ -134,7 +125,7 @@ map.on("load", async () => {
   map.addSource("sites", { type: "geojson", data: collection([]) });
   map.addSource("dots", { type: "geojson", data: collection([]) });
   map.addSource("draft", { type: "geojson", data: collection([]) });
-  const colour = ["case", ["get", "mine"], "#b4530a", "#14695a"];
+  const colour = "#14695a";
   map.addLayer({ id: "sites-fill", type: "fill", source: "sites", paint: { "fill-color": colour, "fill-opacity": ["case", ["get", "selected"], 0.5, 0.25] } });
   map.addLayer({ id: "sites-line", type: "line", source: "sites", paint: { "line-color": colour, "line-width": ["case", ["get", "selected"], 4, 2] } });
   // Markers keep small sites visible when zoomed out.
@@ -142,13 +133,8 @@ map.on("load", async () => {
   map.addLayer({ id: "draft-line", type: "line", source: "draft", paint: { "line-color": "#1d4ed8", "line-width": 3 } });
   map.addLayer({ id: "draft-point", type: "circle", source: "draft", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#1d4ed8", "circle-radius": 6 } });
   try {
-    samples = (await (await fetch("sites.json")).json()).features;
-  } catch { console.error("Could not load sample sites"); }
-  try {
-    const saved = await loadSites();
-    mine = saved.sites;
-    saved.hidden.forEach((id) => hidden.add(id));
-  } catch { problemText = "Could not load your saved sites. Try reloading the page."; }
+    sites = await loadSites();
+  } catch { problemText = "Could not load the sites. Try reloading the page."; }
   refresh();
 });
 
@@ -160,5 +146,5 @@ map.on("click", (e) => {
   }
   if (!map.getLayer("sites-fill")) return;
   const hit = map.queryRenderedFeatures(e.point, { layers: ["sites-dot", "sites-fill"] })[0];
-  if (hit) select(all().find((f) => f.properties.id === hit.properties.id));
+  if (hit) select(sites.find((f) => f.properties.id === hit.properties.id));
 });
