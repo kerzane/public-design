@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { baseline, cleanRing, DAILY_FETCHES } from "../api/service.js";
+import { listSites, changeSites } from "../api/sites.js";
 
 const ring = [[-6.26, 53.35], [-6.259, 53.35], [-6.259, 53.3506]];
 const data = { elements: [{ type: "way", tags: { highway: "residential" }, geometry: ring.map(([lon, lat]) => ({ lon, lat })) }] };
@@ -70,4 +71,21 @@ test("map data and models can be deleted separately, without fetching", async ()
   await run(w, "delete-models");
   assert.equal((await run(w, "read")).body.model, null);
   assert.equal(w.calls(), 1);
+});
+test("sites are added, listed and deleted; samples are hidden and restored", async () => {
+  const sites = new Map(), hidden = new Set();
+  const store = {
+    listSites: async () => [...sites.values()], addSite: async (s) => sites.set(s.id, s), removeSite: async (i) => sites.delete(i),
+    hiddenSamples: async () => [...hidden], hideSample: async (i) => hidden.add(i), restoreSamples: async () => hidden.clear(),
+  };
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const send = (input) => changeSites(input, { store });
+  assert.equal((await send({ action: "add", id, name: " My site ", ring })).status, 200);
+  assert.equal((await send({ action: "add", id: "smithfield", name: "x", ring })).status, 400);
+  assert.equal((await listSites(store)).body.sites[0].properties.name, "My site");
+  await send({ action: "delete", id });
+  await send({ action: "delete", id: "smithfield" });
+  assert.deepEqual((await listSites(store)).body, { sites: [], hidden: ["smithfield"] });
+  await send({ action: "restore" });
+  assert.deepEqual((await listSites(store)).body.hidden, []);
 });

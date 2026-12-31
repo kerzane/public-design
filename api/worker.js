@@ -1,5 +1,6 @@
 // Cloudflare entry point. Static files in web/ are served by Cloudflare; only /api/ comes here.
 import { baseline } from "./service.js";
+import { listSites, changeSites } from "./sites.js";
 import { d1Store } from "./d1-store.js";
 
 // Free servers whose operators allow use by apps, tried in order. overpass-api.de is meant for
@@ -24,15 +25,22 @@ async function fetchFrom(sources, data) {
   throw failure;
 }
 
+const json = ({ status, body }) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== "/api/baseline" || request.method !== "POST") return new Response("Not found", { status: 404 });
+    const path = new URL(request.url).pathname;
+    const store = d1Store(env.DB);
+    if (path === "/api/sites" && request.method === "GET") return json(await listSites(store));
+    if (!["/api/baseline", "/api/sites"].includes(path) || request.method !== "POST") return new Response("Not found", { status: 404 });
+    // Stops other websites sending changes through a visitor's browser.
+    if (!request.headers.get("Content-Type")?.startsWith("application/json")) return new Response("Expected JSON", { status: 415 });
     const text = await request.text();
     let input;
     try { input = text.length < 20000 ? JSON.parse(text) : null; } catch { input = null; }
     if (!input) return Response.json({ error: "Bad request" }, { status: 400 });
+    if (path === "/api/sites") return json(await changeSites(input, { store }));
     const fetchMap = (data) => fetchFrom(env.MAP_SOURCE ? [env.MAP_SOURCE] : MAP_SOURCES, data);
-    const { status, body } = await baseline(input, { store: d1Store(env.DB), fetchMap });
-    return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+    return json(await baseline(input, { store, fetchMap }));
   },
 };

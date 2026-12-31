@@ -1,5 +1,5 @@
 import { hectares } from "./geo.js";
-import { loadMine, ringOf, removeSite, hiddenSamples } from "./store.js";
+import { loadSites, ringOf, removeSite } from "./store.js";
 import { designs, ask } from "./baseline.js";
 
 const id = new URLSearchParams(location.search).get("id");
@@ -36,8 +36,8 @@ function manage(box, ring, own) {
     row.append(button, el("small", explain));
     section.append(row);
   };
-  const leave = () => { removeSite(id); location.href = "./"; };
-  const siteNote = own ? "Removes its name and outline from this browser." : "Hides this sample in this browser. You can restore it from the home page.";
+  const leave = async () => { await removeSite(id); location.href = "./"; };
+  const siteNote = own ? "Removes its name and outline from the server." : "Hides this sample. You can restore it from the home page.";
   section.append(el("h2", "Delete"));
   action("Delete models", "Removes every version of the model and its map data from the server. The site stays.", async () => {
     await ask(ring, "delete-models");
@@ -52,17 +52,18 @@ function manage(box, ring, own) {
   action("Delete everything", `Models and map data go from the server. ${siteNote}`, async () => {
     // Server first: if it fails, the site is still here to try again from.
     await ask(ring, "delete-models");
-    leave();
+    await leave();
   });
   section.append(status);
   return section;
 }
 
 async function find() {
-  const own = loadMine().find((f) => f.properties.id === id);
+  const saved = await loadSites();
+  const own = saved.sites.find((f) => f.properties.id === id);
   if (own) return { site: own, own: true };
   const samples = (await (await fetch("sites.json")).json()).features;
-  return { site: samples.find((f) => f.properties.id === id && !hiddenSamples().includes(id)), own: false };
+  return { site: samples.find((f) => f.properties.id === id && !saved.hidden.includes(id)), own: false };
 }
 
 function show({ site, own }) {
@@ -70,7 +71,7 @@ function show({ site, own }) {
   if (!site) {
     mapBox.remove();
     main.replaceChildren(el("h1", "Site not found"),
-      el("p", "Projects you create are only visible in the browser where you made them."));
+      el("p", "It may have been deleted."));
     return;
   }
   const ring = ringOf(site);
@@ -78,7 +79,7 @@ function show({ site, own }) {
   document.title = `${site.properties.name}: Public design platform`;
   main.replaceChildren(
     el("h1", site.properties.name),
-    el("p", own ? "Your project, saved in this browser only." : `${site.properties.idea} This is a made-up placeholder.`),
+    el("p", own ? "Your project." : `${site.properties.idea} This is a made-up placeholder.`),
     el("p", `${hectares(ring).toFixed(2)} hectares.`),
     el("h2", "Designs"), box,
     el("h2", "Discussion"), el("p", "Comments are not available yet."));
