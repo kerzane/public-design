@@ -35,7 +35,7 @@ function show({ site, own }) {
     el("p", `${hectares(ring).toFixed(2)} hectares.`),
     el("h2", "Designs"), box,
     el("h2", "Discussion"), el("p", "Comments are not available yet."));
-  designs(box, site.properties.id, ring);
+  designs(box, ring);
 
   const bounds = new maplibregl.LngLatBounds();
   ring.forEach((p) => bounds.extend(p));
