@@ -37,8 +37,8 @@ test("coarse data fills in, meeting the laser ground without a step", () => {
   assert.ok(half.z.every((h) => h === 0));
 });
 test("ground files are read and blended; gaps are NaN", async () => {
-  const read = async (path) => path === "/ground/-1254_10669.json"
-    ? Response.json(Array(64 * 112).fill(42)) : new Response("", { status: 404 });
+  const read = async (path) => path === "/cells/-1254_10669.json"
+    ? Response.json({ ground: Array(64 * 112).fill(42) }) : new Response("", { status: 404 });
   const at = await fetchGround([53.347, -6.268, 53.348, -6.266], read);
   assert.ok(Math.abs(at(-1253.5 * 0.005, 10669.5 * 0.005) - 4.2) < 1e-9);
   assert.ok(Number.isNaN(at(-6.2, 53.3)));

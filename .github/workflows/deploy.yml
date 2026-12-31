@@ -19,6 +19,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - if: env.HAS_TOKEN != 'true'
         run: echo "::warning::CLOUDFLARE_API_TOKEN is not set, so nothing was published"
+      - run: node tools/pack.mjs
       - if: env.HAS_TOKEN == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
