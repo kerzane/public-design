@@ -1,18 +1,16 @@
 import { hectares, overlaps, problem, MAX_HECTARES } from "./geo.js";
-import { KEY, loadMine as load, ringOf, hiddenSamples, restoreSamples } from "./store.js";
+import { loadSites, addSite, ringOf, restoreSamples } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const collection = (features) => ({ type: "FeatureCollection", features });
 
 let samples = [];
-let mine = load();
+let mine = [];
+let problemText = "";
 let drawing = null; // array of corners while drawing
 let selected = null;
 
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(mine)); return true; } catch { return false; }
-}
-const hidden = new Set(hiddenSamples());
+const hidden = new Set();
 const all = () => [...samples.filter((f) => !hidden.has(f.properties.id)), ...mine];
 
 const map = new maplibregl.Map({
@@ -69,13 +67,14 @@ function drawPanel() {
   if (selected) {
     const own = mine.includes(selected);
     panel.append(el("h2", selected.properties.name),
-      el("p", own ? "Your project, saved in this browser only." : selected.properties.idea),
+      el("p", own ? "Your project." : selected.properties.idea),
       el("p", `${hectares(ringOf(selected)).toFixed(2)} hectares. Designs are not built yet.`, { className: "muted" }),
       el("a", "Open site page", { href: `site.html?id=${encodeURIComponent(selected.properties.id)}`, className: "button primary" }),
       button("Back to all projects", () => select(null)));
     return;
   }
   panel.append(button("New project", () => { drawing = []; selected = null; refresh(); }, { className: "primary" }));
+  if (problemText) panel.append(el("p", problemText, { className: "warn" }));
   const list = el("ul");
   for (const f of all()) {
     const item = el("li");
@@ -83,7 +82,10 @@ function drawPanel() {
     list.append(item);
   }
   panel.append(list);
-  if (hidden.size) panel.append(button("Restore deleted samples", () => { restoreSamples(); hidden.clear(); refresh(); }));
+  if (hidden.size) panel.append(button("Restore deleted samples", async () => {
+    try { await restoreSamples(); hidden.clear(); problemText = ""; } catch (error) { problemText = error.message; }
+    refresh();
+  }));
 }
 
 function drawForm(panel) {
@@ -103,13 +105,20 @@ function drawForm(panel) {
   name.setAttribute("aria-label", "Project name");
   name.addEventListener("input", () => { panel.dataset.name = name.value; });
   form.append(name, el("button", "Save", { type: "submit", className: "primary", disabled: Boolean(problem(drawing)) }));
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (problem(drawing) || !name.value.trim()) return;
     const feature = { type: "Feature", properties: { id: crypto.randomUUID?.() ?? String(Date.now()), name: name.value.trim() },
       geometry: { type: "Polygon", coordinates: [[...drawing, drawing[0]]] } };
+    form.querySelector("[type=submit]").disabled = true;
+    try {
+      await addSite(feature.properties.id, feature.properties.name, ringOf(feature));
+    } catch (error) {
+      form.querySelector("[type=submit]").disabled = false;
+      alert(error.message); // the outline stays on screen to try again
+      return;
+    }
     mine.push(feature);
-    if (!save()) alert("Your browser would not store this. It will be lost when you close the page.");
     drawing = null;
     delete panel.dataset.name;
     select(feature);
@@ -135,6 +144,11 @@ map.on("load", async () => {
   try {
     samples = (await (await fetch("sites.json")).json()).features;
   } catch { console.error("Could not load sample sites"); }
+  try {
+    const saved = await loadSites();
+    mine = saved.sites;
+    saved.hidden.forEach((id) => hidden.add(id));
+  } catch { problemText = "Could not load your saved sites. Try reloading the page."; }
   refresh();
 });
 
