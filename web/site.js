@@ -1,6 +1,7 @@
 import { hectares } from "./geo.js";
 import { loadSites, ringOf, removeSite } from "./store.js";
 import { designs, ask } from "./baseline.js";
+import { applications } from "./applications.js";
 
 const id = new URLSearchParams(location.search).get("id");
 const main = document.getElementById("site");
@@ -71,15 +72,17 @@ function show(site) {
     return;
   }
   const ring = ringOf(site);
-  const box = el("div");
+  const box = el("div"), records = el("div");
   document.title = `${site.properties.name}: Public design platform`;
   main.replaceChildren(
     el("h1", site.properties.name),
     el("p", `${hectares(ring).toFixed(2)} hectares.`),
     el("h2", "Designs"), box,
+    el("h2", "Planning applications"), records,
     el("h2", "Discussion"), el("p", "Comments are not available yet."));
   main.append(manage(box, ring));
   designs(box, ring);
+  applications(records, ring);
 
   const bounds = new maplibregl.LngLatBounds();
   ring.forEach((p) => bounds.extend(p));
