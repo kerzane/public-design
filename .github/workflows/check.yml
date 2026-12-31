@@ -5,6 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: node --test tests/*.test.mjs
       - run: docker compose build
       - run: docker compose run -d -p 8080:80 web
-      - run: curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://localhost:8080/ | grep "publishing works"
+      - run: curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://localhost:8080/ | grep "Public design platform"
