@@ -1,4 +1,5 @@
 // The "Status Quo" part of a site page: build, keep and show models of the site as it is now.
+import { applyRecords } from "./records.js";
 import { MARGIN } from "./model.js";
 import { TIERS } from "./tiers.js";
 
@@ -81,8 +82,10 @@ function ladder(box, ring, reached, current) {
 
 let dispose = () => {};
 
-async function show(box, ring, { model, version, tier, reached, fetchedAt, note }) {
+async function show(box, ring, { model: stored, version, tier, reached, fetchedAt, note }) {
   dispose();
+  // Applied when shown, so the stored model keeps what was measured.
+  const { model, used } = tier === 2 ? applyRecords(stored) : { model: stored, used: [] };
   const count = (from) => model.buildings.filter((b) => b.from === from).length;
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
@@ -96,6 +99,7 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
       ? `${!model.ground.coarse ? "Ground is estimated from the 2015 laser scan." : model.ground.covered >= 5 ? `Ground is from the 2015 laser scan for ${model.ground.covered}% of this area; the rest is from coarse national data and may be a few metres out.` : "Ground is from coarse national data: it shows the general slope only and may be a few metres out."} Roofs are flat and street widths are standard stand-ins.`
       : "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
+    ...used.map((r) => `Purple: ${r.name}, ${r.h} m from planning record ${r.ref} (${r.note}).`),
   ]) facts.append(el("li", line));
   const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
     tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
