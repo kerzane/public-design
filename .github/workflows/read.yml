@@ -15,6 +15,10 @@ on:
         description: Ask the AI about one site and publish nothing
         type: boolean
         default: false
+      refine:
+        description: One correction round on one site, publishing nothing
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: write
@@ -27,7 +31,8 @@ jobs:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '' || (secrets.OPENROUTER_API_KEY != '' && vars.READ_MODEL != '') }}
       READ_MODEL: ${{ vars.READ_MODEL }}
       SITE: ${{ inputs.site }}
-      DRY: ${{ inputs.dry && '--dry' || inputs.trial && '--trial' || '' }}
+      DRY: ${{ inputs.dry && '--dry' || (inputs.trial || inputs.refine) && '--trial' || '' }}
+      SCRIPT: ${{ inputs.refine && 'tools/refine.py' || 'tools/read.py' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
@@ -48,7 +53,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: pip install --require-hashes -r tools/read.lock && python3 tools/read.py $DRY --site "$SITE"
+        run: pip install --require-hashes -r tools/read.lock && python3 "$SCRIPT" $DRY --site "$SITE"
       - if: steps.check.outputs.go == 'true' && env.DRY != ''
         uses: actions/upload-artifact@v4
         with:
