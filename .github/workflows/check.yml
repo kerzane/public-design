@@ -6,5 +6,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
-      - run: docker compose up -d
-      - run: curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://localhost/ | grep "publishing works"
+      - run: docker compose run -d -p 8080:80 web
+      - run: curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://localhost:8080/ | grep "publishing works"
