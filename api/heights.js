@@ -1,6 +1,20 @@
 // Laser-measured building and ground heights, prepared by tools/ and served as static files.
 const CELL = 0.005;
 
+// tools/pack.mjs joins each cell's data into one file, because a Worker on the free plan may only make
+// 50 requests while answering one of ours. `part` reads that file and picks out one kind of data.
+const reading = new WeakMap();
+async function part(read, name, kind) {
+  if (!reading.has(read)) reading.set(read, new Map());
+  const files = reading.get(read);
+  if (!files.has(name)) files.set(name, read(`/cells/${name}.json`).then((response) => {
+    if (response.status === 404) return {};
+    if (!response.ok) throw new Error(`${kind} answered ${response.status}`);
+    return response.json();
+  }));
+  return (await files.get(name))[kind];
+}
+
 // The files whose cells touch the box, with one cell spare for buildings on the edge.
 export function cells([south, west, north, east]) {
   const names = [];
@@ -11,25 +25,14 @@ export function cells([south, west, north, east]) {
 
 // `read(path)` returns a Response. A missing file just means the scan doesn't cover that cell.
 export async function fetchHeights(bbox, read) {
-  const found = await Promise.all(cells(bbox).map(async (name) => {
-    const response = await read(`/heights/${name}.json`);
-    if (response.status === 404) return {};
-    if (!response.ok) throw new Error(`heights answered ${response.status}`);
-    return response.json();
-  }));
-  return Object.assign({}, ...found);
+  return Object.assign({}, ...(await Promise.all(cells(bbox).map((name) => part(read, name, "heights")))));
 }
 
 const ACROSS = 64, UP = 112; // samples per ground file; must match tools/ground.py
 
 // Returns a function giving the ground height in metres at a point, or NaN where there is no data.
 export async function fetchGround(bbox, read) {
-  const tiles = new Map(await Promise.all(cells(bbox).map(async (name) => {
-    const response = await read(`/ground/${name}.json`);
-    if (response.status === 404) return [name, null];
-    if (!response.ok) throw new Error(`ground answered ${response.status}`);
-    return [name, await response.json()];
-  })));
+  const tiles = new Map(await Promise.all(cells(bbox).map(async (name) => [name, await part(read, name, "ground")])));
   const sample = (i, j) => {
     const x = Math.floor(i / ACROSS), y = Math.floor(j / UP);
     const value = tiles.get(`${x}_${y}`)?.[(j - y * UP) * ACROSS + (i - x * ACROSS)];
@@ -44,11 +47,5 @@ export async function fetchGround(bbox, read) {
 
 // Roof shapes, keyed like the heights. Only buildings whose roofs aren't level have one.
 export async function fetchRoofs(bbox, read) {
-  const found = await Promise.all(cells(bbox).map(async (name) => {
-    const response = await read(`/roofs/${name}.json`);
-    if (response.status === 404) return {};
-    if (!response.ok) throw new Error(`roofs answered ${response.status}`);
-    return response.json();
-  }));
-  return Object.assign({}, ...found);
+  return Object.assign({}, ...(await Promise.all(cells(bbox).map((name) => part(read, name, "roofs")))));
 }
