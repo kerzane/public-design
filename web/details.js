@@ -94,7 +94,7 @@ export function addDetails(model, toXY, elements = [], features = [], places = [
   const place = places.find((r) => within(toXY(...r.at)) && near(toXY(...r.at), [0, 0], 150));
   if (place) {
     d.style = place.style;
-    d.setts = place.setts.map((s) => s.map((p) => toXY(...p)));
+    d.setts = (place.setts ?? []).map((s) => s.map((p) => toXY(...p)));
     d.canopies = (place.canopies ?? []).map((s) => s.map((p) => toXY(...p)));
     d.quay = model.water.filter((w) => w.some(within));
   }

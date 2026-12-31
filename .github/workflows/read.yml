@@ -1,0 +1,68 @@
+name: read photos
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site name to read again (blank for any that need it)
+        required: false
+      dry:
+        description: Cut the photos only, without asking the AI
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+concurrency: read-photos
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    env:
+      MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '' }}
+      READ_MODEL: ${{ vars.READ_MODEL }}
+      SITE: ${{ inputs.site }}
+      DRY: ${{ inputs.dry && '--dry' || '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: check
+        run: |
+          if [ "$HAS_KEY" != "true" ] && [ -z "$DRY" ]; then echo "::notice::No AI key is set, so photos are not read"
+          elif [ -n "$SITE" ] || [ "$(python3 tools/read.py --pending)" != "0" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.go == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: pip install --require-hashes -r tools/read.lock && python3 tools/read.py $DRY --site "$SITE"
+      - if: steps.check.outputs.go == 'true' && env.DRY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: wall-views
+          path: trial
+      - id: save
+        if: steps.check.outputs.go == 'true' && env.DRY == ''
+        run: |
+          git add web/read
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "photo reading job"
+          git config user.email "actions@github.com"
+          git commit -qm "Readings from street photos"
+          gh auth setup-git && git pull -q --rebase && git push -q
+          echo "new=true" >> "$GITHUB_OUTPUT"
+      - if: steps.save.outputs.new == 'true'
+        run: |
+          gh workflow run deploy.yml --ref main
+          sleep 20
+          gh run watch "$(gh run list --workflow deploy.yml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
+          sleep 90
+          python3 tools/read.py --apply

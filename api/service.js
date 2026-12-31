@@ -7,7 +7,7 @@ import { toMeasured } from "../web/measured.js";
 import { STATUS_QUO } from "../web/tiers.js";
 import { applyReadings } from "../web/photos.js";
 import { addDetails, detailQuery } from "../web/details.js";
-import { VERSION, PLACES } from "../web/readings.js";
+import { VERSION, PLACES, READINGS } from "../web/readings.js";
 
 export const DAILY_FETCHES = 50;
 const REFRESH_AFTER = 24 * 60 * 60 * 1000;
@@ -29,7 +29,7 @@ export async function siteKey(ring) {
 }
 
 const reply = (status, body) => ({ status, body });
-export async function baseline({ ring: given, mode = "read", tier }, { store, fetchMap, fetchOfficial, fetchDetections = async () => null, now = () => new Date() }) {
+export async function baseline({ ring: given, mode = "read", tier }, { store, fetchMap, fetchOfficial, fetchDetections = async () => null, fetchReading = async () => null, now = () => new Date() }) {
   const ring = cleanRing(given);
   if (!ring || !["read", "create", "refresh", "upgrade", "delete-models", "delete-raw"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
   const key = await siteKey(ring);
@@ -38,7 +38,7 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
   if (mode === "delete-raw") { await store.removeRaw(key); return reply(200, {}); }
 
   // Sends one stored model, saying which is the highest tier this site has reached.
-  const shown = async (row, note) => reply(200, { version: row.version, category: row.category ?? STATUS_QUO, tier: row.tier ?? 1,
+  const shown = async (row, note) => reply(200, { key, version: row.version, category: row.category ?? STATUS_QUO, tier: row.tier ?? 1,
     reached: (await store.latest(key))?.tier ?? 1, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
 
   if (mode === "read") {
@@ -52,7 +52,9 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
     const measured = await store.latest(key, 2);
     if (!measured) return reply(409, { error: "Create the tier 2 model first." });
     const done = await store.latest(key, 3);
-    if (done?.model.readings === VERSION && done.model.method >= measured.model.method) return shown(done);
+    // What the photo reading job has written for this site, if it has run.
+    const auto = await fetchReading(key);
+    if (done?.model.readings === VERSION && (done.model.auto ?? null) === (auto?.made ?? null) && done.model.method >= measured.model.method) return shown(done);
     const fetchedAt = now().toISOString();
     if ((await store.countFetch(fetchedAt.slice(0, 10))) > DAILY_FETCHES) return reply(429, { error: "The daily limit for new map data has been reached. Try tomorrow." });
     const { toXY, bbox } = frame(ring);
@@ -66,7 +68,8 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
     }
     // Detections are a bonus: without them the model is still built, and says so.
     try { detected = await fetchDetections(bbox); } catch (error) { console.error(error.message); detected = null; }
-    const model = { ...addDetails(applyReadings(measured.model, toXY), toXY, mapped.elements, detected ?? [], PLACES),
+    const model = { ...addDetails(applyReadings(measured.model, toXY, [...READINGS, ...(auto?.buildings ?? [])]), toXY, mapped.elements, detected ?? [], [...PLACES, ...(auto ? [auto.place] : [])]),
+      auto: auto?.made ?? null,
       readings: VERSION, detections: detected ? detected.length : null };
     await store.add({ key, tier: 3, fetchedAt, ring, model, raw: { elements: mapped.elements, detected } });
     return shown(await store.latest(key, 3));

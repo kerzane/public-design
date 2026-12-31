@@ -15,7 +15,7 @@ export function applyReadings(model, toXY, readings = READINGS) {
       const k = b.p.findIndex((p, i) => near(spot, middle([p, b.p[(i + 1) % b.p.length]]), 2));
       if (k >= 0) faces[k] = face;
     }
-    read.push({ name: found.name, years: found.years });
+    read.push({ name: found.name, years: found.years, ...(found.by && { by: found.by }) });
     return { ...b, ...(found.face && { face: found.face }), faces };
   });
   return { ...model, buildings, read };
