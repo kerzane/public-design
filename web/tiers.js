@@ -3,5 +3,5 @@ export const STATUS_QUO = "status-quo";
 export const TIERS = [
   { tier: 1, name: "Mapped", adds: "Rough buildings, streets and trees from public map data." },
   { tier: 2, name: "Measured", adds: "Official building outlines, laser-measured heights and roof shapes in central Dublin, and surveyed trees in South Dublin, and ground levels (detailed where the laser scan reaches, coarse elsewhere). Buildings changed since 2015 are updated from planning records where checked." },
-  { tier: 3, name: "Photographed", adds: "Appearance checked against as many usable photos as can be found." },
+  { tier: 3, name: "Photographed", adds: "Façades drawn from what street photos show, where they have been read." },
 ];
