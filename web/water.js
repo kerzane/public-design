@@ -73,7 +73,7 @@ export function bridged(model, wet, ground) {
       i = end;
     }
   }
-  return (x, y) => {
+  const floor = (x, y) => {
     let best;
     for (const deck of decks) {
       const n = near(x, y, deck.a, deck.b);
@@ -81,4 +81,30 @@ export function bridged(model, wet, ground) {
     }
     return best ? Math.max(best.h, ground(x, y)) : ground(x, y);
   };
+  floor.decks = decks;
+  return floor;
+}
+
+// The solid parts of the bridges: a slab under each stretch of deck, a parapet along each side that
+// has water beyond it, and piers under long spans. `n` points across the deck.
+export function structure(decks, wet) {
+  const onDeck = (x, y, except) => decks.some((d) => d !== except && near(x, y, d.a, d.b).d < d.half - 0.3);
+  const slabs = [], parapets = [], piers = [];
+  let run = 0, last;
+  for (const deck of decks) {
+    const { a, b, h0, h1, half } = deck, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!length) continue;
+    const n = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (!wet(...mid)) continue;
+    slabs.push({ a, b, h0, h1, width: half * 2 });
+    for (const side of [1, -1]) {
+      const at = (d) => [mid[0] + n[0] * d * side, mid[1] + n[1] * d * side];
+      if (wet(...at(half + 0.8)) && !onDeck(...at(half + 0.3), deck))
+        parapets.push({ a: [a[0] + n[0] * half * side, a[1] + n[1] * half * side], b: [b[0] + n[0] * half * side, b[1] + n[1] * half * side], h0, h1 });
+    }
+    run = last && Math.hypot(a[0] - last[0], a[1] - last[1]) < 0.1 ? run + length : length;
+    last = b;
+    if (run >= 14) { piers.push({ at: b, n, h: h1, width: half * 1.6 }); run = 0; }
+  }
+  return { slabs, parapets, piers };
 }

@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
-import { water, bridged } from "./water.js";
+import { water, bridged, structure } from "./water.js";
 import { basins, carve } from "./basins.js";
 import { watchPins } from "./pins.js";
 import { facade } from "./facade.js";
@@ -29,7 +29,7 @@ export function view(box, model) {
   const wet = water(model);
   const dry = basins(model, (x, y) => level(terrain, x, y));
   const land = dry.height;
-  // Ground-level surfaces stop at the edge of a dry basin; bridge decks carry on over it.
+  // Ground-level surfaces stop at the edge of water and dry basins; bridge decks carry on over them.
   const cut = (triangles) => carve(triangles, dry);
   const floor = terrain ? bridged(model, wet.wet, land) : land; // where you stand, including bridges
   const area = terrain && [terrain.x, terrain.y, terrain.x + (terrain.cols - 1) * terrain.step, terrain.y + (terrain.rows - 1) * terrain.step];
@@ -68,22 +68,46 @@ export function view(box, model) {
   scene.add(ground);
   (model.paved ?? []).forEach((r) => flat(r, "#c4bdb1", 0.04));
   model.greens.forEach((r) => flat(r, "#9dbb82", 0.08));
-  model.water.forEach((r, i) => { if (!dry.list.some((b) => b.i === i)) flat(r, "#7fadd1", 0.12); });
-  for (const { ring, rim, bed } of dry.list) {
+  if (!terrain) model.water.forEach((r) => flat(r, "#7fadd1", 0.12));
+  // A bar from a to b, its top following the two heights.
+  function bar(a, b, h0, h1, width, depth, material) {
+    const from = new THREE.Vector3(a[0], h0 - depth / 2, -a[1]), to = new THREE.Vector3(b[0], h1 - depth / 2, -b[1]);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, depth, from.distanceTo(to) + 0.05), material);
+    mesh.position.copy(from).add(to).multiplyScalar(0.5);
+    mesh.lookAt(to);
+    scene.add(mesh);
+  }
+  const quay = paint("#77716a"), cope = paint("#b9b4a9");
+  const reach = area && [area[0] - 20, area[1] - 20, area[2] + 20, area[3] + 20];
+  for (const { ring, rim, bed, wet: full } of dry.list) {
     const points = ring.map(([x, y]) => new THREE.Vector2(x, y));
     const faces = THREE.ShapeUtils.triangulateShape(points, []).map((face) => face.map((k) => ring[k]));
-    lay(faces, "#aaa393", 0.02, () => bed);
+    lay(faces, full ? "#7fadd1" : "#aaa393", 0.02, () => bed);
     ring.forEach(([ax, ay], k) => {
       const [bx, by] = ring[(k + 1) % ring.length], length = Math.hypot(bx - ax, by - ay);
       if (length < 0.1) return;
-      const put = (mesh, y) => {
-        mesh.position.set((ax + bx) / 2, y, -(ay + by) / 2);
-        mesh.rotation.y = Math.atan2(by - ay, bx - ax);
-        scene.add(mesh);
-      };
-      put(new THREE.Mesh(new THREE.BoxGeometry(length, rim - bed, 0.5), paint("#77716a")), (rim + bed) / 2);
-      put(new THREE.Mesh(new THREE.BoxGeometry(length, 0.2, 1.4), paint("#b9b4a9")), rim);
+      // Quay wall, a stretch at a time, leaving openings where this water runs into other water.
+      const n = Math.ceil(length / 4), nx = (by - ay) / length, ny = (ax - bx) / length;
+      for (let s = 0; s < n; s++) {
+        const p = [ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n], q = [ax + ((bx - ax) * (s + 1)) / n, ay + ((by - ay) * (s + 1)) / n];
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+        if (mx < reach[0] || my < reach[1] || mx > reach[2] || my > reach[3]) continue;
+        const open = [1, -1].every((side) => dry.within(mx + nx * side * 0.8, my + ny * side * 0.8));
+        if (open) continue;
+        bar(p, q, rim, rim, 0.5, rim - bed, quay);
+        bar(p, q, rim + 0.1, rim + 0.1, 1.4, 0.2, cope);
+      }
     });
+  }
+  if (floor.decks) {
+    const { slabs, parapets, piers } = structure(floor.decks, (x, y) => !!dry.within(x, y));
+    const deep = (x, y) => dry.within(x, y)?.bed ?? land(x, y);
+    for (const { a, b, h0, h1, width } of slabs) bar(a, b, h0 + 0.1, h1 + 0.1, width, 0.7, quay);
+    for (const { a, b, h0, h1 } of parapets) bar(a, b, h0 + 1.15, h1 + 1.15, 0.3, 1.05, cope);
+    for (const { at: [x, y], n, h, width } of piers) {
+      const low = deep(x, y);
+      if (h - low > 1) bar([x - n[0] * width / 2, y - n[1] * width / 2], [x + n[0] * width / 2, y + n[1] * width / 2], h - 0.5, h - 0.5, 1.2, h - 0.5 - low, quay);
+    }
   }
   // The sea has no outline of its own: colour the squares on the sea side of the coastline.
   if (model.coast?.length) {

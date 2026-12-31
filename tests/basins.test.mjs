@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { basins, measure, carve } from "../web/basins.js";
+import { basins, measure, carve, surface } from "../web/basins.js";
+import { bridged, structure } from "../web/water.js";
 import { level } from "../web/ground.js";
 
 const ring = [[-20, -20], [20, -20], [20, 20], [-20, 20]];
@@ -29,4 +30,16 @@ test("cutting out a basin leaves distant ground in big pieces", () => {
   const out = carve([[[-2000, -30], [2000, -30], [0, 300]]], dry);
   assert.ok(out.length < 20000, `${out.length} pieces`);
   assert.ok(!out.some((t) => dry.within((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3)));
+});
+
+test("water sits level below its edge, and bridges over it get a slab and parapets", () => {
+  const found = surface(model, ring);
+  assert.equal(found.rim, 2);
+  assert.ok(found.bed <= 0.8);
+  const crossing = { roads: [{ p: [[-30, 0], [30, 0]], w: 6 }] };
+  const wet = (x, y) => Math.abs(x) < 20 && Math.abs(y) < 20;
+  const parts = structure(bridged(crossing, wet, () => 2).decks, wet);
+  assert.ok(parts.slabs.length > 10);
+  assert.ok(parts.parapets.every((p) => Math.abs(Math.abs(p.a[1]) - 3.5) < 1e-6));
+  assert.equal(parts.piers.length, 2);
 });
