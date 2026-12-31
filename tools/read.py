@@ -475,7 +475,7 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
             dry.append(photos.lonlat(*spot))
             continue
         answer = ai.ask(
-            f"A map shows an area of water (a dock or pond) just in front of the camera in these photos, taken {', '.join(p['date'] for p in views)}. Is there water in it? Answer dry only if the bed or floor of the basin can actually be seen; unclear if the photos don't show down into it. Trust newer photos over older ones.",
+            f"A map shows an area of water (a dock or pond) just in front of the camera in these photos, taken {', '.join(p['date'] for p in views)}. Is there water in it? Answer dry only if the bed or floor of the basin can actually be seen; unclear if the photos don't show down into it. If any photo clearly shows a dry bed, answer dry unless a newer photo clearly shows water; newer photos that just do not look down into it do not count against that.",
             pictures, WATER_FORM)
         print("water", answer)
         if answer and answer["state"] == "dry":
