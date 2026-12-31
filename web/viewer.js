@@ -5,6 +5,7 @@ import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
 import { water, bridged } from "./water.js";
 import { watchPins } from "./pins.js";
+import { facade } from "./facade.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -104,6 +105,22 @@ export function view(box, model) {
     geometry.computeVertexNormals();
     return geometry;
   }
+  // A drawing of each read wall, just outside it.
+  function front(b, base, top) {
+    const area = b.p.reduce((s, [x, y], i) => s + x * b.p[(i + 1) % b.p.length][1] - b.p[(i + 1) % b.p.length][0] * y, 0);
+    b.p.forEach(([x, y], k) => {
+      const [u, v] = b.p[(k + 1) % b.p.length], length = Math.hypot(u - x, v - y), face = b.faces?.[k] ?? b.face;
+      if (!face || length < 1) return;
+      const out = area > 0 ? 1 : -1, nx = (out * (v - y)) / length, ny = (-out * (u - x)) / length;
+      const map = new THREE.CanvasTexture(facade(length, top - base, face));
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(length, top - base), new THREE.MeshLambertMaterial({ map }));
+      panel.position.set((x + u) / 2 + nx * 0.08, (base + top) / 2, -((y + v) / 2 + ny * 0.08));
+      panel.rotation.y = Math.atan2(nx, -ny);
+      scene.add(panel);
+    });
+  }
   for (const b of model.buildings) {
     // Heights are measured from the ground beside the building; walls reach down to its lowest corner.
     const under = b.p.map(([x, y]) => floor(x, y)).sort((m, n) => m - n);
@@ -114,7 +131,11 @@ export function view(box, model) {
       geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: middle + b.h - base, bevelEnabled: false });
       geometry.rotateX(-Math.PI / 2).translate(0, base, 0);
     }
-    const mesh = new THREE.Mesh(geometry, paint(b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : "#c98f6d"));
+    const read = b.face ?? Object.values(b.faces ?? {})[0];
+    const plain = b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : "#c98f6d";
+    // With façades read from photos, the walls take their colour and the roof is left grey.
+    const mesh = new THREE.Mesh(geometry, !b.face ? paint(plain) : b.roof ? paint(read.wall) : [paint("#8c8f93"), paint(read.wall)]);
+    if (read) front(b, base, middle + b.h);
     // Only real creases are outlined, so a sloping roof isn't covered in triangle edges.
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, b.roof ? 35 : 1), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
     scene.add(mesh);
