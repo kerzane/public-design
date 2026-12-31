@@ -269,16 +269,18 @@ def wall_sheet(k, w, photos):
 
 
 def towards(photos, ring, count):
-    """Recent photos near an outline that look into it, spread around."""
-    centre = deepest(ring)
+    """Recent photos near an outline that have some of it in view, spread around."""
     picked = []
     for p in sorted(photos.all.values(), key=lambda p: -p["captured_at"]):
+        x, y = p["xy"]
         if inside(p["xy"], ring) or edge_distance(p["xy"], ring) > 15:
             continue
-        to = math.degrees(math.atan2(centre[0] - p["xy"][0], centre[1] - p["xy"][1])) % 360
-        pano = p["camera_type"] in ("spherical", "equirectangular")
-        if not pano and abs((p.get("computed_compass_angle", 0) - to + 180) % 360 - 180) > 45:
-            continue
+        if p["camera_type"] not in ("spherical", "equirectangular"):
+            # Points ahead of the camera, within its field of view, that fall in the outline.
+            spots = [(x + d * math.sin(a), y + d * math.cos(a)) for d in (10, 18, 30)
+                     for a in (math.radians(p.get("computed_compass_angle", 0) + turn) for turn in (-30, 0, 30))]
+            if sum(inside(s, ring) for s in spots) < 3:
+                continue
         if all(math.dist(p["xy"], q["xy"]) > 18 for q in picked):
             picked.append(p)
         if len(picked) == count:
