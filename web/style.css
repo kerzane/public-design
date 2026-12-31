@@ -25,3 +25,5 @@ a.button { display: inline-block; text-decoration: none; border-radius: .5rem; b
 header a { color: #14695a; }
 #site h1 { font-size: 1.5rem; }
 #site h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+.stage { height: 60dvh; border-radius: .75rem; overflow: hidden; background: #e8ecea; }
+.stage canvas { display: block; touch-action: none; }
