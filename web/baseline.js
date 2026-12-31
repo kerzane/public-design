@@ -1,5 +1,4 @@
 // The "Status Quo" part of a site page: build, keep and show models of the site as it is now.
-import { applyRecords } from "./records.js";
 import { MARGIN } from "./model.js";
 import { TIERS } from "./tiers.js";
 
@@ -82,10 +81,8 @@ function ladder(box, ring, reached, current) {
 
 let dispose = () => {};
 
-async function show(box, ring, { model: stored, version, tier, reached, fetchedAt, note }) {
+async function show(box, ring, { model, version, tier, reached, fetchedAt, note }) {
   dispose();
-  // Applied when shown, so the stored model keeps what was measured.
-  const { model, used } = tier === 2 ? applyRecords(stored) : { model: stored, used: [] };
   const count = (from) => model.buildings.filter((b) => b.from === from).length;
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
@@ -96,13 +93,13 @@ async function show(box, ring, { model: stored, version, tier, reached, fetchedA
       : `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
     ...(count("laser") ? ["Laser heights are roof height above nearby low points, so changes since 2015 are missed."] : []),
     model.ground
-      ? `${!model.ground.coarse ? "Ground is estimated from the 2015 laser scan." : model.ground.covered >= 5 ? `Ground is from the 2015 laser scan for ${model.ground.covered}% of this area; the rest is from coarse national data and may be a few metres out.` : "Ground is from coarse national data: it shows the general slope only and may be a few metres out."} Roofs are flat and street widths are standard stand-ins.`
+      ? `${!model.ground.coarse ? "Ground is estimated from the 2015 laser scan." : model.ground.covered >= 5 ? `Ground is from the 2015 laser scan for ${model.ground.covered}% of this area; the rest is from coarse national data and may be a few metres out.` : "Ground is from coarse national data: it shows the general slope only and may be a few metres out."} Roof shapes are from the 2015 scan where it has them, to about 2 m detail; other roofs are flat. Street widths are standard stand-ins.`
       : "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
-    ...used.map((r) => `Purple: ${r.name}, ${r.h} m from planning record ${r.ref} (${r.note}).`),
+    ...(model.records ?? []).map((r) => `Purple: ${r.name}, ${r.h} m from planning and building records, ref ${r.ref} (${r.note}).`),
   ]) facts.append(el("li", line));
   const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
-    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
+    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${model.records?.length ? "; planning and commencement records (Department of Housing and NBCO, CC BY)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
     el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground. Keys work the same in both views: up and down arrows move, left and right turn, A and D step sideways, Shift is faster, Page Up and Page Down look up and down. From above, Q and E lower and raise you. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
@@ -123,7 +120,7 @@ async function show(box, ring, { model: stored, version, tier, reached, fetchedA
     parts.push(again);
   }
   // Tier 2 models built before laser heights can be rebuilt; the old revision is kept.
-  if (tier === 2 && !(model.method >= 4)) {
+  if (tier === 2 && !(model.method >= 5)) {
     const rebuild = el("button", "Rebuild with the latest measurements", { type: "button", className: "primary" });
     rebuild.addEventListener("click", async () => {
       rebuild.disabled = true;

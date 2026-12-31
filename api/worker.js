@@ -3,7 +3,7 @@ import { baseline } from "./service.js";
 import { listSites, changeSites } from "./sites.js";
 import { d1Store } from "./d1-store.js";
 import { fetchOfficial } from "./official.js";
-import { fetchHeights, fetchGround } from "./heights.js";
+import { fetchHeights, fetchGround, fetchRoofs } from "./heights.js";
 import { fetchTerrain } from "./terrain.js";
 import { planning } from "./planning.js";
 
@@ -48,7 +48,7 @@ export default {
     const fetchMap = (data) => fetchFrom(env.MAP_SOURCE ? [env.MAP_SOURCE] : MAP_SOURCES, data);
     const asset = (file) => env.ASSETS.fetch(new URL(file, request.url));
     return json(await baseline(input, { store, fetchMap, fetchOfficial: async (bbox) => ({ ...(await fetchOfficial(bbox, env.OFFICIAL_SOURCE)),
-      heights: await fetchHeights(bbox, asset), ground: await fetchGround(bbox, asset),
+      heights: await fetchHeights(bbox, asset), roofs: await fetchRoofs(bbox, asset), ground: await fetchGround(bbox, asset),
       terrain: await fetchTerrain(bbox, env.TERRAIN_SOURCE) }) }));
   },
 };

@@ -41,3 +41,14 @@ export async function fetchGround(bbox, read) {
     return (sample(i, j) * (1 - a) + sample(i + 1, j) * a) * (1 - b) + (sample(i, j + 1) * (1 - a) + sample(i + 1, j + 1) * a) * b;
   };
 }
+
+// Roof shapes, keyed like the heights. Only buildings whose roofs aren't level have one.
+export async function fetchRoofs(bbox, read) {
+  const found = await Promise.all(cells(bbox).map(async (name) => {
+    const response = await read(`/roofs/${name}.json`);
+    if (response.status === 404) return {};
+    if (!response.ok) throw new Error(`roofs answered ${response.status}`);
+    return response.json();
+  }));
+  return Object.assign({}, ...found);
+}
