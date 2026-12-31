@@ -28,6 +28,14 @@ test("the grid is relative to the middle of the site, and dropped if mostly unsc
   assert.ok(half.covered >= 50 && half.covered < 90);
   assert.ok(half.z.every((h) => h === 0));
 });
+test("coarse data fills in, meeting the laser ground without a step", () => {
+  const none = groundGrid(ring, () => NaN, () => 40);
+  assert.equal(none.datum, 40);
+  assert.equal(none.covered, 0);
+  assert.ok(none.coarse && none.z.every((h) => h === 0));
+  const half = groundGrid(ring, (lon) => (lon < -6.2664 ? 5 : NaN), () => 40);
+  assert.ok(half.z.every((h) => h === 0));
+});
 test("ground files are read and blended; gaps are NaN", async () => {
   const read = async (path) => path === "/ground/-1254_10669.json"
     ? Response.json(Array(64 * 112).fill(42)) : new Response("", { status: 404 });

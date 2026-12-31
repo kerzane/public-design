@@ -20,7 +20,7 @@ export function query(bbox) {
   const b = bbox.map((n) => n.toFixed(6)).join(",");
   const parts = ['way["building"]', 'relation["building"]', 'way["highway"]', 'node["natural"="tree"]',
     'way["natural"="tree_row"]', 'way["leisure"~"^(park|garden|playground)$"]', 'way["landuse"="grass"]',
-    'way["natural"="water"]', 'relation["natural"="water"]', 'node["amenity"="bench"]', 'node["highway"="street_lamp"]'];
+    'way["natural"="water"]', 'relation["natural"="water"]', 'way["natural"="coastline"]', 'node["amenity"="bench"]', 'node["highway"="street_lamp"]'];
   return `[out:json][timeout:30];(${parts.map((p) => `${p}(${b});`).join("")});out geom;`;
 }
 
@@ -78,6 +78,8 @@ export function toModel(data, ring) {
         const n = Math.max(1, Math.round(Math.hypot(x - px, y - py) / 8));
         for (let k = 0; k < n; k++) model.trees.push([px + ((x - px) * k) / n, py + ((y - py) * k) / n]);
       });
+    } else if (t.natural === "coastline" && e.geometry) {
+      (model.coast ??= []).push(local(e.geometry.map((g) => [g.lon, g.lat])));
     } else if (t.natural === "water") {
       for (const r of rings(e)) model.water.push(local(r));
     } else if (t.leisure || t.landuse === "grass" || t.highway) {
