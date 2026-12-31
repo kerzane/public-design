@@ -88,7 +88,7 @@ export function view(box, model) {
     const under = b.p.map(([x, y]) => floor(x, y)).sort((m, n) => m - n);
     const base = under[0], top = under[under.length >> 1] + b.h;
     const geometry = new THREE.ExtrudeGeometry(shape(b.p), { depth: top - base, bevelEnabled: false });
-    const mesh = new THREE.Mesh(geometry, paint(b.from === "guess" ? "#b9bdc2" : "#c98f6d"));
+    const mesh = new THREE.Mesh(geometry, paint(b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : "#c98f6d"));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = base;
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
