@@ -5,6 +5,8 @@ import { problem } from "../web/geo.js";
 import { frame, query, toModel } from "../web/model.js";
 import { toMeasured } from "../web/measured.js";
 import { STATUS_QUO } from "../web/tiers.js";
+import { applyReadings } from "../web/photos.js";
+import { VERSION } from "../web/readings.js";
 
 export const DAILY_FETCHES = 50;
 const REFRESH_AFTER = 24 * 60 * 60 * 1000;
@@ -39,10 +41,21 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
     reached: (await store.latest(key))?.tier ?? 1, fetchedAt: row.fetchedAt, model: row.model, hasRaw: row.hasRaw, note });
 
   if (mode === "read") {
-    const row = await store.latest(key, [1, 2].includes(tier) ? tier : undefined);
+    const row = await store.latest(key, [1, 2, 3].includes(tier) ? tier : undefined);
     return row ? shown(row) : reply(200, { model: null });
   }
   const mapped = await store.latest(key, 1);
+  // Tier 3 is the measured model plus what has been read from photos. Nothing is fetched.
+  if (mode === "upgrade" && tier === 3) {
+    const measured = await store.latest(key, 2);
+    if (!measured) return reply(409, { error: "Create the tier 2 model first." });
+    const done = await store.latest(key, 3);
+    if (done?.model.readings === VERSION && done.model.method >= measured.model.method) return shown(done);
+    const model = { ...applyReadings(measured.model, frame(ring).toXY), readings: VERSION };
+    if (!model.read.length) return reply(422, { error: "No photos of this site have been read yet." });
+    await store.add({ key, tier: 3, fetchedAt: now().toISOString(), ring, model, raw: { readings: VERSION } });
+    return shown(await store.latest(key, 3));
+  }
   if (mode === "upgrade") {
     if (!mapped) return reply(409, { error: "Create the tier 1 model first." });
     const done = await store.latest(key, 2);

@@ -70,6 +70,7 @@ function ladder(box, ring, reached, current) {
     if (tier <= reached && tier !== current) item.append(step(`View tier ${tier}`, "Loading\u2026", "read", tier));
     if (reached && tier === reached + 1) {
       if (tier === 2) item.append(step("Proceed to tier 2", "Fetching official outlines and tree survey\u2026", "upgrade"));
+      else if (tier === 3) item.append(step("Proceed to tier 3", "Adding what has been read from photos\u2026", "upgrade", 3));
       else item.append(el("button", `Proceed to tier ${tier}`, { type: "button", disabled: true }), el("small", "Not available yet."));
     }
     list.append(item);
@@ -87,8 +88,8 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
   const stage = el("div", "", { className: "stage" });
   const facts = el("ul");
   for (const line of [
-    `Buildings: ${model.buildings.length}. ${tier === 2 ? `Height measured by laser in 2015: ${count("laser")}. ` : ""}Height as mapped: ${count("mapped")}. Worked out from storeys: ${count("storeys")}. Guessed (grey): ${count("guess")}.`,
-    tier === 2
+    `Buildings: ${model.buildings.length}. ${tier >= 2 ? `Height measured by laser in 2015: ${count("laser")}. ` : ""}Height as mapped: ${count("mapped")}. Worked out from storeys: ${count("storeys")}. Guessed (grey): ${count("guess")}.`,
+    tier >= 2
       ? `Building outlines are official. Trees from the South Dublin survey: ${model.surveyed}${model.surveyed ? "" : " (it does not cover this area)"}. All trees shown: ${model.trees.length}.`
       : `Trees: ${model.trees.length}. Benches: ${model.benches.length}. Street lamps: ${model.lamps.length}. Only those someone has mapped appear.`,
     ...(count("laser") ? ["Laser heights are roof height above nearby low points, so changes since 2015 are missed."] : []),
@@ -97,9 +98,10 @@ async function show(box, ring, { model, version, tier, reached, fetchedAt, note 
       : "Ground is flat, roofs are flat, and street widths are standard stand-ins.",
     `Covers the site (red line) and about ${MARGIN} m around it.`,
     ...(model.records ?? []).map((r) => `Purple: ${r.name}, ${r.h} m from planning and building records, ref ${r.ref} (${r.note}).`),
+    ...(model.read ? [`Façades of ${model.read.length} buildings are drawn from street photos (${model.read.map((r) => `${r.name}, ${r.years}`).join("; ")}). They are approximations read by eye: walls no photo showed are assumed to match the rest of the building. Other buildings are unchanged.`] : []),
   ]) facts.append(el("li", line));
   const credit = el("p", `Revision ${version}, fetched ${fetchedAt.slice(0, 10)}. Data \u00a9 OpenStreetMap contributors (ODbL)${
-    tier === 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${model.records?.length ? "; planning and commencement records (Department of Housing and NBCO, CC BY)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
+    tier >= 2 ? "; building outlines \u00a9 Tailte \u00c9ireann and tree survey \u00a9 South Dublin County Council (CC BY 4.0)" : ""}${model.ground?.coarse ? "; coarse ground levels from Terrain Tiles (EU-DEM, produced using Copernicus data funded by the EU; SRTM courtesy of the USGS)" : ""}${model.records?.length ? "; planning and commencement records (Department of Housing and NBCO, CC BY)" : ""}${model.read ? "; façades read from Mapillary photos by bct, debigc, ebel, tamagusko and yannakis (CC BY-SA 4.0)" : ""}${count("laser") || model.ground?.covered >= 5 ? "; laser scan \u00a9 Laefer et al., New York University (CC BY 4.0)" : ""}. `, { className: "muted" });
   credit.append(el("a", "Licence", { href: "https://www.openstreetmap.org/copyright" }));
   const parts = [el("h3", "Status Quo"), el("h4", `Tier ${tier}: ${TIERS[tier - 1].name}`), stage,
     el("p", "Drag to turn, pinch or scroll to zoom. Walk (F) puts you on the ground. Keys work the same in both views: up and down arrows move, left and right turn, A and D step sideways, Shift is faster, Page Up and Page Down look up and down. From above, Q and E lower and raise you. Click the model first to use the keyboard.", { className: "muted" }), facts, credit];
