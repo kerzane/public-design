@@ -1,6 +1,6 @@
 // What was read, by eye, from street photos on Mapillary (CC BY-SA 4.0; contributors bct, debigc,
 // ebel, tamagusko, yannakis). `face` applies to all of a building's walls, `walls` to single ones.
-export const VERSION = 3;
+export const VERSION = 4;
 export const READINGS = [
  {
   "name": "La Touche House",
@@ -334,8 +334,11 @@ export const READINGS = [
 
 // Ground and street detail seen in the photos of a place (George's Dock, mostly from 2019). The
 // cobbled band's and CHQ canopy's positions are judged from the photos.
+// When reading a place, check the ground and water as well as the walls: whether mapped water is
+// still there, changes of level, surfaces, canopies and footbridges.
 export const PLACES = [
   { at: [-6.24908, 53.34902], style: { paving: "#c5c2bc", grilles: true, bench: "granite" },
+    dry: [[-6.24908, 53.34902]], // George's Dock is permanently drained
     setts: [[[-6.248424, 53.34851], [-6.248282, 53.34944]]],
     canopies: [[[-6.248441, 53.348598], [-6.248301, 53.349376]]] },
 ];

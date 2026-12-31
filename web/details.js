@@ -1,5 +1,6 @@
 // Tier 3's ground and street detail: what is mapped in OpenStreetMap beyond tier 1, what Mapillary
 // has detected in street photos, and what has been read from the photos of a particular place.
+import { measure } from "./basins.js";
 import { rings } from "./model.js";
 
 export function detailQuery(bbox) {
@@ -97,5 +98,7 @@ export function addDetails(model, toXY, elements = [], features = [], places = [
     d.canopies = (place.canopies ?? []).map((s) => s.map((p) => toXY(...p)));
     d.quay = model.water.filter((w) => w.some(within));
   }
-  return { ...model, buildings, benches: points.benches, lamps: points.lamps, details: d };
+  // Water the photos show to be drained.
+  const dry = (place?.dry ?? []).map((at) => model.water.findIndex((w) => inside(toXY(...at), w))).filter((i) => i >= 0);
+  return { ...model, buildings, benches: points.benches, lamps: points.lamps, details: d, basins: model.ground ? dry.map((i) => measure(model, i)) : [] };
 }

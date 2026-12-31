@@ -4,6 +4,7 @@ import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
 import { water, bridged } from "./water.js";
+import { basins } from "./basins.js";
 import { watchPins } from "./pins.js";
 import { facade } from "./facade.js";
 import { furnish } from "./furnish.js";
@@ -26,12 +27,15 @@ export function view(box, model) {
   const shape = (ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
   const terrain = model.ground;
   const wet = water(model);
-  const land = (x, y) => level(terrain, x, y);
+  const dry = basins(model, (x, y) => level(terrain, x, y));
+  const land = dry.height;
+  // Ground-level surfaces stop at the edge of a dry basin; bridge decks carry on over it.
+  const cut = (triangles) => dry.list.length ? split(triangles, 1.2).filter((t) => !dry.within((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3)) : triangles;
   const floor = terrain ? bridged(model, wet.wet, land) : land; // where you stand, including bridges
   const area = terrain && [terrain.x, terrain.y, terrain.x + (terrain.cols - 1) * terrain.step, terrain.y + (terrain.rows - 1) * terrain.step];
   // A flat shape laid over the ground, `lift` metres above it.
   function lay(triangles, color, lift, height = floor) {
-    const points = (terrain ? split(triangles, 3, area) : triangles).flatMap((t) => {
+    const points = (height === land ? cut(terrain ? split(triangles, 3, area) : triangles) : terrain ? split(triangles, 3, area) : triangles).flatMap((t) => {
       const [[ax, ay], [bx, by], [cx, cy]] = t;
       return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0 ? [t[0], t[2], t[1]] : t; // face upwards
     });
@@ -52,7 +56,7 @@ export function view(box, model) {
         const sw = [x + i * step, y + j * step], se = [sw[0] + step, sw[1]], nw = [sw[0], sw[1] + step], ne = [se[0], nw[1]];
         triangles.push([sw, se, nw], [se, ne, nw]);
       }
-    const points = triangles.flat().map(([px, py]) => new THREE.Vector3(px, land(px, py), -py));
+    const points = cut(triangles).flat().map(([px, py]) => new THREE.Vector3(px, land(px, py), -py));
     const geometry = new THREE.BufferGeometry().setFromPoints(points);
     geometry.computeVertexNormals();
     scene.add(new THREE.Mesh(geometry, paint("#d9d5cc")));
@@ -64,7 +68,23 @@ export function view(box, model) {
   scene.add(ground);
   (model.paved ?? []).forEach((r) => flat(r, "#c4bdb1", 0.04));
   model.greens.forEach((r) => flat(r, "#9dbb82", 0.08));
-  model.water.forEach((r) => flat(r, "#7fadd1", 0.12));
+  model.water.forEach((r, i) => { if (!dry.list.some((b) => b.i === i)) flat(r, "#7fadd1", 0.12); });
+  for (const { ring, rim, bed } of dry.list) {
+    const points = ring.map(([x, y]) => new THREE.Vector2(x, y));
+    const faces = THREE.ShapeUtils.triangulateShape(points, []).map((face) => face.map((k) => ring[k]));
+    lay(faces, "#aaa393", 0.02, () => bed);
+    ring.forEach(([ax, ay], k) => {
+      const [bx, by] = ring[(k + 1) % ring.length], length = Math.hypot(bx - ax, by - ay);
+      if (length < 0.1) return;
+      const put = (mesh, y) => {
+        mesh.position.set((ax + bx) / 2, y, -(ay + by) / 2);
+        mesh.rotation.y = Math.atan2(by - ay, bx - ax);
+        scene.add(mesh);
+      };
+      put(new THREE.Mesh(new THREE.BoxGeometry(length, rim - bed, 0.5), paint("#77716a")), (rim + bed) / 2);
+      put(new THREE.Mesh(new THREE.BoxGeometry(length, 0.2, 1.4), paint("#b9b4a9")), rim);
+    });
+  }
   // The sea has no outline of its own: colour the squares on the sea side of the coastline.
   if (model.coast?.length) {
     const edge = Math.max(...model.site.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)])) + MARGIN, tiles = [];
