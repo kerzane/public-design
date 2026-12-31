@@ -8,3 +8,5 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: python3 tools/photo_count.py
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
