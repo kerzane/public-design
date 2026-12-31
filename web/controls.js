@@ -9,7 +9,7 @@ const EYE = 1.79, SPEED = 3.4;
 const KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE",
   "PageUp", "PageDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
-export function controls(box, canvas, camera, orbit, buildings, limit, floor) {
+export function controls(box, canvas, camera, orbit, buildings, limit, floor, deep) {
   const keys = new Set();
   const start = { position: camera.position.clone(), target: orbit.target.clone() };
   let shift = false, walking = false, yaw = 0, pitch = 0, saved, drag;
@@ -47,7 +47,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor) {
       const ahead = camera.getWorldDirection(new THREE.Vector3());
       yaw = Math.atan2(-ahead.x, -ahead.z);
       pitch = 0;
-      const [x, y] = freeSpot([orbit.target.x, -orbit.target.z], buildings);
+      const [x, y] = freeSpot([orbit.target.x, -orbit.target.z], buildings, deep);
       camera.position.set(x, floor(x, y) + EYE, -y);
       camera.rotation.order = "YXZ";
       camera.fov = 68;
@@ -62,7 +62,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor) {
     camera.updateProjectionMatrix();
   }
   function walkTo(x, z) {
-    const [nx, ny] = move([camera.position.x, -camera.position.z], [x, -z], buildings);
+    const [nx, ny] = move([camera.position.x, -camera.position.z], [x, -z], buildings, deep);
     camera.position.x = Math.max(-limit, Math.min(limit, nx));
     camera.position.z = -Math.max(-limit, Math.min(limit, ny));
     camera.position.y = floor(camera.position.x, -camera.position.z) + EYE;

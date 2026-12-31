@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { controls as navigation } from "./controls.js";
 import { MARGIN } from "./model.js";
 import { level, split } from "./ground.js";
+import { water, bridged } from "./water.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -21,22 +22,24 @@ export function view(box, model) {
   const paint = (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   const shape = (ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
   const terrain = model.ground;
-  const floor = (x, y) => level(terrain, x, y);
+  const wet = water(model);
+  const land = (x, y) => level(terrain, x, y);
+  const floor = terrain ? bridged(model, wet.wet, land) : land; // where you stand, including bridges
   const area = terrain && [terrain.x, terrain.y, terrain.x + (terrain.cols - 1) * terrain.step, terrain.y + (terrain.rows - 1) * terrain.step];
   // A flat shape laid over the ground, `lift` metres above it.
-  function lay(triangles, color, lift) {
+  function lay(triangles, color, lift, height = floor) {
     const points = (terrain ? split(triangles, 3, area) : triangles).flatMap((t) => {
       const [[ax, ay], [bx, by], [cx, cy]] = t;
       return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0 ? [t[0], t[2], t[1]] : t; // face upwards
     });
-    const geometry = new THREE.BufferGeometry().setFromPoints(points.map(([x, y]) => new THREE.Vector3(x, floor(x, y) + lift, -y)));
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map(([x, y]) => new THREE.Vector3(x, height(x, y) + lift, -y)));
     geometry.computeVertexNormals();
     scene.add(new THREE.Mesh(geometry, paint(color)));
   }
-  function flat(ring, color, lift) {
+  function flat(ring, color, lift, height = land) {
     const points = ring.map(([x, y]) => new THREE.Vector2(x, y));
     if (points.length > 1 && points[0].equals(points.at(-1))) points.pop();
-    lay(THREE.ShapeUtils.triangulateShape(points, []).map((face) => face.map((i) => [points[i].x, points[i].y])), color, lift);
+    lay(THREE.ShapeUtils.triangulateShape(points, []).map((face) => face.map((i) => [points[i].x, points[i].y])), color, lift, height);
   }
   if (terrain) {
     const { x, y, step, cols, rows, z } = terrain;
@@ -46,7 +49,7 @@ export function view(box, model) {
         const sw = [x + i * step, y + j * step], se = [sw[0] + step, sw[1]], nw = [sw[0], sw[1] + step], ne = [se[0], nw[1]];
         triangles.push([sw, se, nw], [se, ne, nw]);
       }
-    const points = triangles.flat().map(([px, py]) => new THREE.Vector3(px, floor(px, py), -py));
+    const points = triangles.flat().map(([px, py]) => new THREE.Vector3(px, land(px, py), -py));
     const geometry = new THREE.BufferGeometry().setFromPoints(points);
     geometry.computeVertexNormals();
     scene.add(new THREE.Mesh(geometry, paint("#d9d5cc")));
@@ -59,6 +62,14 @@ export function view(box, model) {
   (model.paved ?? []).forEach((r) => flat(r, "#c4bdb1", 0.04));
   model.greens.forEach((r) => flat(r, "#9dbb82", 0.08));
   model.water.forEach((r) => flat(r, "#7fadd1", 0.12));
+  // The sea has no outline of its own: colour the squares on the sea side of the coastline.
+  if (model.coast?.length) {
+    const edge = Math.max(...model.site.flatMap(([x, y]) => [Math.abs(x), Math.abs(y)])) + MARGIN, tiles = [];
+    for (let x = -edge; x < edge; x += 4)
+      for (let y = -edge; y < edge; y += 4)
+        if (wet.sea(x + 2, y + 2)) tiles.push([[x, y], [x + 4, y], [x, y + 4]], [[x + 4, y], [x + 4, y + 4], [x, y + 4]]);
+    lay(tiles, "#7fadd1", 0.12, land);
+  }
   for (const road of model.roads) {
     road.p.slice(1).forEach(([x, y], i) => {
       const [px, py] = road.p[i];
@@ -114,7 +125,7 @@ export function view(box, model) {
     camera.updateProjectionMatrix();
   });
   observer.observe(box);
-  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN, floor);
+  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN, floor, wet.blocks);
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     nav.step(Math.min(0.1, (now - last) / 1000));
