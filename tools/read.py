@@ -179,7 +179,7 @@ def find_walls(model, photos):
     edges = [(b["p"][i], b["p"][(i + 1) % len(b["p"])]) for b in model["buildings"] if b["from"] != "guess" for i in range(len(b["p"]))]
     walls = collections.defaultdict(dict)
     for n, b in enumerate(model["buildings"]):
-        if b["from"] == "guess" or b["h"] < 4 or math.hypot(*b["p"][0]) > 160:
+        if b["from"] == "guess" or b["h"] < 4 or math.hypot(*b["p"][0]) > 200:
             continue
         turn = 1 if area(b["p"]) > 0 else -1
         for k, (a, c) in enumerate(zip(b["p"], b["p"][1:] + b["p"][:1])):

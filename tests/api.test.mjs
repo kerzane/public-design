@@ -97,3 +97,23 @@ test("tier 2 needs tier 1, is built once, and tier 1 stays readable", async () =
   assert.equal((await baseline({ ring, mode: "read", tier: 1 }, w.deps)).body.tier, 1);
   assert.equal((await run(w, "read")).body.tier, 2);
 });
+
+test("tier 3 is rebuilt when a photo reading appears, and only then", async () => {
+  const w = world();
+  const tier3 = () => baseline({ ring, mode: "upgrade", tier: 3 }, w.deps).then((r) => r.body);
+  await run(w, "create");
+  await run(w, "upgrade");
+  const plain = await tier3();
+  assert.equal(plain.model.auto, null);
+  const mid = [-6.2593333, 53.3502]; // centre of the only building
+  const face = { style: "punched", wall: "#884433", glass: "#223344", floor: 3, bay: 2, ground: { h: 3, colour: "#777777", kind: "solid" } };
+  w.deps.fetchReading = async (key) => {
+    assert.equal(key, plain.key);
+    return { made: "2027-01-01T12:00:00+00:00", buildings: [{ name: "Corner house", at: mid, face, walls: [], years: "2025", by: ["someone"] }],
+      place: { at: mid, style: {}, dry: [], setts: [], canopies: [] } };
+  };
+  const read = await tier3();
+  assert.deepEqual(read.model.read, [{ name: "Corner house", years: "2025", by: ["someone"] }]);
+  assert.equal(read.version, plain.version + 1);
+  assert.equal((await tier3()).version, read.version);
+});
