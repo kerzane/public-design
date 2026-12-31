@@ -6,6 +6,7 @@ import { level, split } from "./ground.js";
 import { water, bridged } from "./water.js";
 import { watchPins } from "./pins.js";
 import { facade } from "./facade.js";
+import { furnish } from "./furnish.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -150,7 +151,9 @@ export function view(box, model) {
   });
   add(new THREE.CylinderGeometry(0.25, 0.3, 3, 6), "#75543a", model.trees, 1.5);
   add(new THREE.IcosahedronGeometry(2.6, 1), "#5f8f4e", model.trees, 4.6);
-  add(new THREE.BoxGeometry(1.6, 0.5, 0.5), "#6b4a2f", model.benches, 0.4);
+  const stone = model.details?.style?.bench === "granite";
+  add(new THREE.BoxGeometry(stone ? 1.9 : 1.6, 0.5, stone ? 0.8 : 0.5), stone ? "#3a3b3e" : "#6b4a2f", model.benches, 0.4);
+  if (model.details) furnish(scene, model, { floor, paint, lay: (t, colour, y) => lay(t, colour, y, land) });
   add(new THREE.CylinderGeometry(0.1, 0.12, 6, 5), "#3f4447", model.lamps, 3);
 
   const outline = [...model.site, model.site[0]].flatMap(([x, y], i, all) => {

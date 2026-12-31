@@ -6,7 +6,8 @@ import { frame, query, toModel } from "../web/model.js";
 import { toMeasured } from "../web/measured.js";
 import { STATUS_QUO } from "../web/tiers.js";
 import { applyReadings } from "../web/photos.js";
-import { VERSION } from "../web/readings.js";
+import { addDetails, detailQuery } from "../web/details.js";
+import { VERSION, PLACES } from "../web/readings.js";
 
 export const DAILY_FETCHES = 50;
 const REFRESH_AFTER = 24 * 60 * 60 * 1000;
@@ -28,7 +29,7 @@ export async function siteKey(ring) {
 }
 
 const reply = (status, body) => ({ status, body });
-export async function baseline({ ring: given, mode = "read", tier }, { store, fetchMap, fetchOfficial, now = () => new Date() }) {
+export async function baseline({ ring: given, mode = "read", tier }, { store, fetchMap, fetchOfficial, fetchDetections = async () => null, now = () => new Date() }) {
   const ring = cleanRing(given);
   if (!ring || !["read", "create", "refresh", "upgrade", "delete-models", "delete-raw"].includes(mode)) return reply(400, { error: "That outline can't be modelled." });
   const key = await siteKey(ring);
@@ -45,15 +46,29 @@ export async function baseline({ ring: given, mode = "read", tier }, { store, fe
     return row ? shown(row) : reply(200, { model: null });
   }
   const mapped = await store.latest(key, 1);
-  // Tier 3 is the measured model plus what has been read from photos. Nothing is fetched.
+  // Tier 3 is the measured model with street detail (mapped, and detected in street photos) and
+  // whatever has been read from photos of the place.
   if (mode === "upgrade" && tier === 3) {
     const measured = await store.latest(key, 2);
     if (!measured) return reply(409, { error: "Create the tier 2 model first." });
     const done = await store.latest(key, 3);
     if (done?.model.readings === VERSION && done.model.method >= measured.model.method) return shown(done);
-    const model = { ...applyReadings(measured.model, frame(ring).toXY), readings: VERSION };
-    if (!model.read.length) return reply(422, { error: "No photos of this site have been read yet." });
-    await store.add({ key, tier: 3, fetchedAt: now().toISOString(), ring, model, raw: { readings: VERSION } });
+    const fetchedAt = now().toISOString();
+    if ((await store.countFetch(fetchedAt.slice(0, 10))) > DAILY_FETCHES) return reply(429, { error: "The daily limit for new map data has been reached. Try tomorrow." });
+    const { toXY, bbox } = frame(ring);
+    let mapped, detected;
+    try {
+      mapped = await fetchMap(detailQuery(bbox));
+      if (mapped.remark) throw new Error(mapped.remark);
+    } catch (error) {
+      console.error(error.message);
+      return reply(502, { error: "The open data server did not answer. Try again in a minute.", detail: error.message });
+    }
+    // Detections are a bonus: without them the model is still built, and says so.
+    try { detected = await fetchDetections(bbox); } catch (error) { console.error(error.message); detected = null; }
+    const model = { ...addDetails(applyReadings(measured.model, toXY), toXY, mapped.elements, detected ?? [], PLACES),
+      readings: VERSION, detections: detected ? detected.length : null };
+    await store.add({ key, tier: 3, fetchedAt, ring, model, raw: { elements: mapped.elements, detected } });
     return shown(await store.latest(key, 3));
   }
   if (mode === "upgrade") {

@@ -1,6 +1,6 @@
 // What was read, by eye, from street photos on Mapillary (CC BY-SA 4.0; contributors bct, debigc,
 // ebel, tamagusko, yannakis). `face` applies to all of a building's walls, `walls` to single ones.
-export const VERSION = 1;
+export const VERSION = 3;
 export const READINGS = [
  {
   "name": "La Touche House",
@@ -226,7 +226,7 @@ export const READINGS = [
   "walls": []
  },
  {
-  "name": "CHQ (dock-road end only)",
+  "name": "CHQ",
   "at": [
    -6.247702,
    53.348756
@@ -248,7 +248,94 @@ export const READINGS = [
      "colour": "#55595e",
      "kind": "solid"
     }
+   },
+   {
+    "at": [
+     -6.248353,
+     53.348987
+    ],
+    "style": "curtain",
+    "wall": "#8a9296",
+    "glass": "#41605c",
+    "floor": 3.5,
+    "bay": 3.0,
+    "ground": {
+     "h": 4.5,
+     "colour": "#7d8083",
+     "kind": "glazed"
+    }
    }
   ]
+ },
+ {
+  "name": "brick offices north of the dock",
+  "at": [
+   -6.248279,
+   53.349839
+  ],
+  "face": {
+   "style": "punched",
+   "wall": "#94503f",
+   "glass": "#3f5358",
+   "floor": 3.4,
+   "bay": 2.6,
+   "ground": {
+    "h": 4,
+    "colour": "#b7a98c",
+    "kind": "glazed"
+   }
+  },
+  "years": "2019",
+  "walls": []
+ },
+ {
+  "name": "KPMG offices",
+  "at": [
+   -6.249427,
+   53.350115
+  ],
+  "face": {
+   "style": "bands",
+   "wall": "#b3a184",
+   "glass": "#3f6a66",
+   "floor": 3.6,
+   "bay": 1.8,
+   "ground": {
+    "h": 4,
+    "colour": "#a8997d",
+    "kind": "colonnade"
+   }
+  },
+  "years": "2019",
+  "walls": []
+ },
+ {
+  "name": "George's Dock House",
+  "at": [
+   -6.247585,
+   53.349871
+  ],
+  "face": {
+   "style": "punched",
+   "wall": "#96493a",
+   "glass": "#35484d",
+   "floor": 3.5,
+   "bay": 2.4,
+   "ground": {
+    "h": 4.5,
+    "colour": "#c0ab86",
+    "kind": "glazed"
+   }
+  },
+  "years": "2019",
+  "walls": []
  }
+];
+
+// Ground and street detail seen in the photos of a place (George's Dock, mostly from 2019). The
+// cobbled band's and CHQ canopy's positions are judged from the photos.
+export const PLACES = [
+  { at: [-6.24908, 53.34902], style: { paving: "#c5c2bc", grilles: true, bench: "granite" },
+    setts: [[[-6.248424, 53.34851], [-6.248282, 53.34944]]],
+    canopies: [[[-6.248441, 53.348598], [-6.248301, 53.349376]]] },
 ];

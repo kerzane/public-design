@@ -47,7 +47,13 @@ export default {
     if (path === "/api/planning") return json(await planning(input, env.PLANNING_SOURCE));
     const fetchMap = (data) => fetchFrom(env.MAP_SOURCE ? [env.MAP_SOURCE] : MAP_SOURCES, data);
     const asset = (file) => env.ASSETS.fetch(new URL(file, request.url));
-    return json(await baseline(input, { store, fetchMap, fetchOfficial: async (bbox) => ({ ...(await fetchOfficial(bbox, env.OFFICIAL_SOURCE)),
+    const fetchDetections = env.MAPILLARY_TOKEN ? async ([south, west, north, east]) => {
+      const url = `https://graph.mapillary.com/map_features?limit=2000&fields=object_value,geometry&bbox=${[west, south, east, north].join(",")}`;
+      const response = await fetch(url, { headers: { Authorization: `OAuth ${env.MAPILLARY_TOKEN.trim()}` }, signal: AbortSignal.timeout(25000) });
+      if (!response.ok) throw new Error(`Mapillary answered ${response.status}`);
+      return (await response.json()).data;
+    } : undefined;
+    return json(await baseline(input, { store, fetchMap, fetchDetections, fetchOfficial: async (bbox) => ({ ...(await fetchOfficial(bbox, env.OFFICIAL_SOURCE)),
       heights: await fetchHeights(bbox, asset), roofs: await fetchRoofs(bbox, asset), ground: await fetchGround(bbox, asset),
       terrain: await fetchTerrain(bbox, env.TERRAIN_SOURCE) }) }));
   },

@@ -25,3 +25,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: a8f709257e6d9a49209f40913ac6693c
+          secrets: MAPILLARY_TOKEN
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
