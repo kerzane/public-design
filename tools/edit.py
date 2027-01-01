@@ -17,7 +17,7 @@ FORM = obj(
          points={"type": "array", "items": {"type": "array", "items": NUMBER}}, bottom=NUMBER, top=NUMBER, width=NUMBER, colour=TEXT)},
     change={"type": "array", "items": obj(id=TEXT, height=NUMBER, colour=TEXT, why=TEXT)},
     remove={"type": "array", "items": obj(id=TEXT, why=TEXT)})
-VIEWS, PER_CALL, WIDE = 6, 2, 1024
+VIEWS, OPEN, PER_CALL, WIDE = 6, 2, 2, 1024
 
 
 def colour(value, otherwise=(150, 150, 150)):
@@ -201,14 +201,32 @@ def viewpoints(model, photos, used=()):
                 if photos.all[pid]["camera_type"] not in ("spherical", "equirectangular"):
                     sees[pid][n] = max(score, sees[pid].get(n, 0))
     picked, covered = [], collections.Counter()
-    while len(picked) < VIEWS:
-        left = [p for p in sees if all(math.dist(photos.all[p]["xy"], photos.all[q]["xy"]) > 25 for q in picked)]
+    apart = lambda p: all(math.dist(photos.all[p]["xy"], photos.all[q]["xy"]) > 25 for q in picked)
+    while len(picked) < VIEWS - OPEN:
+        left = [p for p in sees if apart(p)]
         if not left:
             break
         best = max(left, key=lambda p: (p not in used, sum(s / (1 + 3 * covered[n]) for n, s in sees[p].items())))
         picked.append(best)
         covered.update(sees[best].keys())
+    # The rest look across the site, whatever is there: docks, bridges, squares.
+    across = [p for p, photo in photos.all.items() if photo["camera_type"] not in ("spherical", "equirectangular") and faces_centre(photo)]
+    while len(picked) < VIEWS:
+        left = [p for p in across if apart(p)]
+        if not left:
+            break
+        picked.append(max(left, key=lambda p: (p not in used, photos.all[p]["captured_at"])))
     return picked
+
+
+def faces_centre(photo):
+    """Within 90 m of the middle of the site and pointing roughly at it."""
+    x, y = photo["xy"]
+    away = math.hypot(x, y)
+    if not 10 < away < 90:
+        return False
+    ahead = photo["R"][2]  # the way the camera looks, in east, north, up
+    return (-x * ahead[0] - y * ahead[1]) / (away * max(math.hypot(ahead[0], ahead[1]), 1e-9)) > 0.8
 
 
 def middle(ring):
