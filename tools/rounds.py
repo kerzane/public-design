@@ -7,9 +7,9 @@ there. It is written to web/rounds/<site key>.json, which the site applies on to
   python3 tools/rounds.py [--site NAME]          run a round where due (or for the named site)
   python3 tools/rounds.py --trial --site NAME    publish nothing; pictures in trial/
 """
-import argparse, datetime, json, pathlib
+import argparse, datetime, json, pathlib, time
 
-from read import Model, Photos, api, reading
+from read import ANSWERS, Model, Photos, Unavailable, api, reading
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "web" / "rounds"
 # A little under 6 hours, so that a late start does not push a site back by an hour each time.
@@ -99,10 +99,23 @@ def main():
     if args.trial:
         keep = pathlib.Path("trial")
         keep.mkdir(exist_ok=True)
-    ai = Model()
+    for old in ANSWERS.glob("*.json"):
+        if time.time() - old.stat().st_mtime > 3 * 86400:
+            old.unlink()
+    ai, failed, finished = Model(), None, 0
     for title, ring, key in todo:
-        run(title, ring, key, ai, keep)
+        try:
+            run(title, ring, key, ai, keep)
+            finished += 1
+        except Unavailable as error:
+            failed = f"The AI service failed: {error}"
+            break
     print(ai.name, "tokens", dict(ai.tokens), f"about ${ai.cost:.2f}" if ai.cost else "(no price listed)")
+    if failed:
+        # Rounds already finished are still published; this fails only if there are none.
+        print(failed)
+        if not finished:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

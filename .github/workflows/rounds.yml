@@ -45,6 +45,13 @@ jobs:
           if [ "$HAS_KEY" != "true" ]; then echo "::notice::No AI key is set, so no rounds run"
           elif [ -n "$SITE" ] || [ "$(python3 tools/rounds.py --pending)" != "0" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
           fi
+      # Answers from a run that failed part way, so they are not asked for again.
+      - if: steps.check.outputs.go == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .answers
+          key: answers-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: answers-
       - if: steps.check.outputs.go == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -52,6 +59,11 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pip install --require-hashes -r tools/read.lock && python3 tools/rounds.py $TRIAL --site "$SITE"
+      - if: always() && steps.check.outputs.go == 'true' && hashFiles('.answers/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .answers
+          key: answers-${{ github.run_id }}-${{ github.run_attempt }}
       - if: steps.check.outputs.go == 'true' && env.TRIAL != ''
         uses: actions/upload-artifact@v4
         with:
