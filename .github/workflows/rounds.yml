@@ -3,7 +3,7 @@
 name: photo rounds
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "52 * * * *"
   workflow_dispatch:
     inputs:
       site:
