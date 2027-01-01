@@ -9,7 +9,9 @@ BASE = "https://public-design.kerzane.workers.dev/api/"
 # OPENAI_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY), and it must take images. With only an
 # OpenRouter key and no model named, a free one is picked from their list.
 MODEL = os.environ.get("READ_MODEL") or "anthropic/claude-sonnet-5-6"
-BUILDINGS, WALLS, VIEWS = 20, 3, 2
+# A round is kept small (about six calls to the model); a site improves over many of them. Facades
+# are taken from the BUILDINGS most prominent ones, a few at a time.
+BUILDINGS, PER_ROUND, WALLS, VIEWS = 20, 4, 3, 2
 CAMERA_HEIGHT, PER_M = 2.0, 14
 # Answers are kept here, so that a round that fails part way does not ask again for what it has.
 ANSWERS = pathlib.Path(os.environ.get("ANSWERS") or pathlib.Path(__file__).resolve().parent.parent / ".answers")
@@ -408,16 +410,25 @@ def building_reading(b, n, answers, walls, seen, photos):
 
 # ---- One round of reading ----
 
-def reading(model, photos, ai):
-    """Facades not yet read, water that has been drained, and what the paving is like."""
+def reading(model, photos, ai, history=()):
+    """A few facades not yet read, and one check of water or paving. `history` is the earlier rounds,
+    so that nothing is asked twice unless there is a newer photo of it. Returns the facades, what was
+    found and checked about the place, and the buildings tried."""
     from PIL import Image
     walls = find_walls(model, photos)
     rank = sorted(walls, key=lambda n: -sum(w["views"][0][0] * min(w["length"], 40) for w in walls[n].values()))
-    buildings = []
+    buildings, tried = [], []
+    before = [(photos.xy(*t["at"]), t["newest"]) for r in history for t in r.get("tried", [])]
     for n in rank[:BUILDINGS]:
+        if len(tried) == PER_ROUND:
+            break
         b = model["buildings"][n]
         if b.get("face"):
             continue  # already read, by hand or in an earlier round
+        middle = [sum(p[i] for p in b["p"]) / len(b["p"]) for i in (0, 1)]
+        newest = max(photos.all[pid]["captured_at"] for w in walls[n].values() for _, pid, _ in w["views"])
+        if any(math.dist(middle, at) < 4 and newest <= then for at, then in before):
+            continue  # tried, and nothing newer to see
         sheets, seen, chosen = [], [], {}
         for k, w in sorted(walls[n].items(), key=lambda kw: -kw[1]["views"][0][0] * min(kw[1]["length"], 40))[:WALLS]:
             sheet, used = wall_sheet(k, w, photos)
@@ -431,18 +442,22 @@ def reading(model, photos, ai):
             f"Each image shows one wall of the same building: on the left a street photo with the wall outlined in red, on the right that wall flattened to a head-on view. The outline may be a little out. The wall meant is the one that reaches the outline's full height; something nearer the camera, such as a shed, a lower building, a tram or a tree, may stand inside the outline, and must not be described in its place. For each of walls {sorted(chosen)}, describe the wall so it can be redrawn. usable is false if trees, vehicles or a bad fit hide what the wall looks like. style: curtain (mostly glass in a grid), bands (strips of window and solid floor by floor), punched (separate windows in a solid wall), frame (an expressed grid of columns and beams), ribbed (strong vertical fins). Colours are #rrggbb as they would look in daylight. floor_height and bay_width (spacing of windows along the wall) are in metres. The ground_ values describe the bottom storey.",
             sheets, WALL_FORM)
         print("building", n, json.dumps(answer))
+        tried.append({"at": photos.lonlat(*middle), "newest": newest})
         found = building_reading(b, n, answer["walls"] if answer else [], chosen, seen, photos)
         if found:
             buildings.append(found)
 
     # Is mapped water still there? Only for docks and ponds: rivers run beyond the model.
-    dry = []
+    dry, water = [], []
+    seen_water = [photos.xy(*at) for r in history for at in r.get("place", {}).get("checked", {}).get("water", [])]
     drained = {b["i"] for b in model.get("basins", [])}
     for i, ring_m in enumerate(model["water"]):
+        if water:
+            break
         if i in drained:
             continue
         spot = deepest(ring_m) if abs(area(ring_m)) < 40000 else None
-        if not spot or math.hypot(*spot) > 120:
+        if not spot or math.hypot(*spot) > 120 or any(math.dist(spot, at) < 2 for at in seen_water):
             continue
         views = towards(photos, ring_m, 6)
         print("water area of", round(abs(area(ring_m))), "m2 at", [round(v) for v in spot], "views", len(views))
@@ -455,6 +470,7 @@ def reading(model, photos, ai):
             f"A map shows an area of water (a dock or pond) just in front of the camera in these photos, taken {', '.join(p['date'] for p in views)}. Is there water in it? Answer dry only if the bed or floor of the basin can actually be seen; unclear if the photos don't show down into it. If any photo clearly shows a dry bed, answer dry unless a newer photo clearly shows water; newer photos that just do not look down into it do not count against that.",
             pictures, WATER_FORM)
         print("water", answer)
+        water.append(photos.lonlat(*spot))
         if answer and answer["state"] == "dry":
             dry.append(photos.lonlat(*spot))
 
@@ -465,12 +481,16 @@ def reading(model, photos, ai):
             ground.append(p)
         if len(ground) == 4:
             break
-    style = {}
-    if ground and not model.get("details", {}).get("style"):
+    style, paving = {}, False
+    asked = any(r.get("place", {}).get("checked", {}).get("paving") for r in history)
+    # Water first: paving waits for a round with nothing else to check.
+    if ground and not water and not asked and not model.get("details", {}).get("style"):
         pictures = [Image.fromarray(photos.image(p["id"])) for p in ground]
         for picture in pictures:
             picture.thumbnail((1024, 1024))
         answer = ai.ask("These are street photos of one public space. Describe its footpaths and squares (not the roads): paving_colour as #rrggbb, whether the benches are stone, and whether trees have metal grilles around them.", pictures, GROUND_FORM)
+        paving = True
         if answer:
             style = {"paving": colour(answer["paving_colour"], "#c3c0b9"), "grilles": answer["tree_grilles"], "bench": "granite" if answer["granite_benches"] else "wood"}
-    return buildings, {"at": photos.lonlat(0, 0), "style": style, "dry": dry}
+    place = {"at": photos.lonlat(0, 0), "style": style, "dry": dry, "checked": {"water": water, "paving": paving}}
+    return buildings, place, tried

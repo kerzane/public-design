@@ -56,7 +56,7 @@ def run(title, ring, key, ai, keep=None):
     number = len(history["rounds"]) + 1
     photos = Photos(ring)
     print(title, "round", number, "photos", len(photos.all))
-    buildings, place = reading(model, photos, ai)
+    buildings, place, tried = reading(model, photos, ai, history["rounds"])
     # So that the edit pass sees this round's facades.
     for found in buildings:
         x, y = photos.xy(*found["at"])
@@ -66,10 +66,10 @@ def run(title, ring, key, ai, keep=None):
                 b["face"] = found["face"]
     used = {p for r in history["rounds"] for p in r.get("photos", [])}
     edits, picked = editing(model, photos, ai, used, number, keep)
-    if not edits.pop("answered", False) and not buildings:
+    if not edits.pop("answered", False) and not buildings and not tried:
         print("no usable answer, so no round is recorded")
         return
-    record = {"made": now().isoformat(timespec="seconds"), "model": ai.name, "buildings": buildings, "place": place,
+    record = {"made": now().isoformat(timespec="seconds"), "model": ai.name, "buildings": buildings, "place": place, "tried": tried,
               "add": edits["add"], "change": edits["change"], "remove": edits["remove"], "photos": picked,
               "by": sorted({photos.all[p]["by"] for p in picked} | {n for b in buildings for n in b["by"]})}
     print(title, "round", number, "read", len(buildings), "added", len(edits["add"]), "changed", len(edits["change"]),

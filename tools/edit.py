@@ -17,7 +17,8 @@ FORM = obj(
          points={"type": "array", "items": {"type": "array", "items": NUMBER}}, bottom=NUMBER, top=NUMBER, width=NUMBER, colour=TEXT)},
     change={"type": "array", "items": obj(id=TEXT, height=NUMBER, colour=TEXT, why=TEXT)},
     remove={"type": "array", "items": obj(id=TEXT, why=TEXT)})
-VIEWS, OPEN, PER_CALL, WIDE = 6, 2, 2, 1024
+# One call a round: one photo that sees buildings and one that looks across the site.
+VIEWS, OPEN, PER_CALL, WIDE = 2, 1, 2, 1024
 
 
 def colour(value, otherwise=(150, 150, 150)):
