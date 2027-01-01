@@ -9,7 +9,7 @@ const EYE = 1.79, SPEED = 3.4;
 const KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE",
   "PageUp", "PageDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
-export function controls(box, canvas, camera, orbit, buildings, limit, floor, deep) {
+export function controls(box, canvas, camera, orbit, buildings, limit, floor, deep, plan) {
   const keys = new Set();
   const start = { position: camera.position.clone(), target: orbit.target.clone() };
   let shift = false, walking = false, yaw = 0, pitch = 0, saved, drag;
@@ -30,7 +30,16 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor, de
     for (const type of ["pointerup", "pointerleave", "pointercancel"]) on(b, type, () => keys.delete(code));
     pad.append(b);
   }
-  box.append(toggle, pad);
+  box.append(toggle, pad, plan.canvas);
+  const mark = () => plan.draw(camera.position.x, -camera.position.z, yaw);
+  // A tap on the plan goes to the open spot nearest it, facing the same way.
+  on(plan.canvas, "pointerdown", (e) => {
+    e.preventDefault();
+    box.focus({ preventScroll: true });
+    const [x, y] = freeSpot(plan.at(e).map((v) => Math.max(-limit, Math.min(limit, v))), buildings, deep);
+    camera.position.set(x, floor(x, y) + EYE, -y);
+    mark();
+  });
 
   function look() {
     camera.rotation.set(pitch, yaw, 0);
@@ -52,6 +61,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor, de
       camera.rotation.order = "YXZ";
       camera.fov = 68;
       look();
+      mark();
     } else {
       camera.rotation.order = "XYZ";
       camera.fov = 45;
@@ -101,6 +111,7 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor, de
 
   const held = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
   function step(dt) {
+    if (walking) mark(); // dragging and the wheel move you too
     if (!keys.size) return;
     const ahead = held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS");
     const turn = held("ArrowRight") - held("ArrowLeft");
@@ -149,6 +160,6 @@ export function controls(box, canvas, camera, orbit, buildings, limit, floor, de
   return {
     step,
     walking: () => walking,
-    dispose: () => { listeners.abort(); toggle.remove(); pad.remove(); box.classList.remove("walking"); },
+    dispose: () => { listeners.abort(); toggle.remove(); pad.remove(); plan.canvas.remove(); box.classList.remove("walking"); },
   };
 }

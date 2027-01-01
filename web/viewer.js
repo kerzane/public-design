@@ -8,6 +8,7 @@ import { basins, carve } from "./basins.js";
 import { watchPins } from "./pins.js";
 import { facade } from "./facade.js";
 import { furnish } from "./furnish.js";
+import { minimap } from "./minimap.js";
 
 // Draws a model from model.js. x is east, y is up and north is -z.
 export function view(box, model) {
@@ -277,7 +278,8 @@ export function view(box, model) {
     camera.updateProjectionMatrix();
   });
   observer.observe(box);
-  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN, floor, wet.blocks);
+  const nav = navigation(box, renderer.domElement, camera, controls, model.buildings, size + MARGIN, floor, wet.blocks,
+    minimap(model, size + MARGIN, wet.sea));
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     nav.step(Math.min(0.1, (now - last) / 1000));
