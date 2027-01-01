@@ -30,10 +30,6 @@ header a { color: #14695a; }
 .danger { color: #a12b16; border-color: #d9a79e; }
 #site section div { margin: .5rem 0; }
 #site small { display: block; color: #5b6764; }
-.tiers { padding-left: 0; list-style: none; }
-.tiers li { border: 1px solid #d5dcda; border-radius: .5rem; padding: .6rem .75rem; margin: .5rem 0; color: #5b6764; }
-.tiers li.done { border-color: #14695a; color: inherit; }
-.tiers button { margin-top: .4rem; }
 .stage { position: relative; }
 .walk-toggle { position: absolute; top: .5rem; right: .5rem; }
 .pad { position: absolute; right: .5rem; bottom: .5rem; display: none; grid-template-columns: repeat(3, 44px); gap: 4px; }
@@ -45,3 +41,4 @@ header a { color: #14695a; }
 @media (pointer: coarse) { .stage.walking .pad { display: grid; } }
 .applications li { margin-bottom: .75rem; }
 .applications summary { cursor: pointer; padding: .25rem 0; }
+.rounds select { font: inherit; max-width: 100%; padding: .35rem; }

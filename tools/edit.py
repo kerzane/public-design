@@ -1,17 +1,15 @@
-"""Let the vision model edit a model with basic shapes, and show it before and after.
+"""Lets the vision model edit a model with basic shapes (one part of a round, see rounds.py).
 
 It gets a plan of the model and, for a few street photos, the photo beside a drawing of the model
-from the same spot. It answers with shapes to add and buildings to change or remove. The answer is
+from the same spot. It answers with shapes to add, and things to change or remove. The answer is
 data, checked here; nothing it writes is run.
-
-  python3 tools/edit.py --trial --site NAME    one round, publishing nothing; pictures in trial/
 """
-import argparse, collections, json, math, pathlib, re
+import collections, json, math, re
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from read import CAMERA_HEIGHT, Model, Photos, TEXT, NUMBER, api, find_walls, obj, pending, project
+from read import CAMERA_HEIGHT, TEXT, NUMBER, find_walls, inside, obj, project
 
 SHAPES = ["block", "slab", "rail", "pitched_roof", "steps", "cylinder"]
 FORM = obj(
@@ -193,8 +191,8 @@ def plan(model, shapes):
 
 # ---- The round ----
 
-def viewpoints(model, photos):
-    """Photos that between them see the most buildings, from different places."""
+def viewpoints(model, photos, used=()):
+    """Photos that between them see the most buildings, from different places, new ones first."""
     walls = find_walls(model, photos)
     sees = collections.defaultdict(dict)
     for n, sides in walls.items():
@@ -207,90 +205,87 @@ def viewpoints(model, photos):
         left = [p for p in sees if all(math.dist(photos.all[p]["xy"], photos.all[q]["xy"]) > 25 for q in picked)]
         if not left:
             break
-        best = max(left, key=lambda p: sum(s / (1 + 3 * covered[n]) for n, s in sees[p].items()))
+        best = max(left, key=lambda p: (p not in used, sum(s / (1 + 3 * covered[n]) for n, s in sees[p].items())))
         picked.append(best)
         covered.update(sees[best].keys())
     return picked
 
 
-def checked(answer, model, edits):
-    """Keep what makes sense: on the site, of a believable size."""
-    for s in answer["add"][:40]:
+def middle(ring):
+    return [round(sum(p[i] for p in ring) / len(ring), 1) for i in (0, 1)]
+
+
+def blocks_building(shape, model):
+    """Whether a solid thing from the ground would stand mostly inside a building already there."""
+    if shape["shape"] not in ("block", "slab", "pitched_roof") or shape["bottom"] >= 2:
+        return False
+    xs, ys = [p[0] for p in shape["points"]], [p[1] for p in shape["points"]]
+    spots = [(min(xs) + (max(xs) - min(xs)) * (i + 0.5) / 8, min(ys) + (max(ys) - min(ys)) * (j + 0.5) / 8) for i in range(8) for j in range(8)]
+    spots = [p for p in spots if inside(p, shape["points"])]
+    if not spots or (max(xs) - min(xs)) * (max(ys) - min(ys)) < 20:
+        return False
+    return sum(any(inside(p, b["p"]) and shape["bottom"] < b["h"] for b in model["buildings"]) for p in spots) > 0.3 * len(spots)
+
+
+def checked(answer, model, edits, round_number):
+    """Keeps what makes sense: on the site, of a believable size, not on top of a building."""
+    for s in answer["add"][:80]:
         need = {"cylinder": 1, "rail": 2, "steps": 2}.get(s["shape"], 3)
-        points = [p for p in s["points"] if len(p) == 2 and all(abs(v) <= 200 for v in p)]
-        if len(points) == len(s["points"]) and need <= len(points) <= 40 and -5 <= s["bottom"] < s["top"] <= 80 and 0 <= s["width"] <= 30 and (need == 3 or s["width"] > 0):
-            edits["add"].append({**s, "points": points})
+        points = [[round(float(v), 2) for v in p] for p in s["points"] if len(p) == 2 and all(abs(v) <= 200 for v in p)]
+        fill = colour(s["colour"], None)
+        fine = len(points) == len(s["points"]) and need <= len(points) <= 40 and -5 <= s["bottom"] < s["top"] <= 80 and 0 <= s["width"] <= 30 and (need == 3 or s["width"] > 0)
+        if fine and len(model.get("shapes", [])) + len(edits["add"]) < 800 and not blocks_building({**s, "points": points}, model):
+            edits["add"].append({**s, "label": s["label"][:60], "points": points, "colour": "#%02x%02x%02x" % (fill or (150, 150, 150)), "id": f"s{round_number}-{len(edits['add'])}"})
         else:
-            edits["refused"].append(s)
+            edits["refused"] += 1
     known = {f"b{i}": b for i, b in enumerate(model["buildings"])}
-    edits["change"] += [c for c in answer["change"][:20] if c["id"] in known and (2 <= c["height"] <= 80 or c["height"] == 0)]
-    edits["remove"] += [r for r in answer["remove"][:5] if r["id"] in known]
-
-
-def edited(model, edits):
-    out = json.loads(json.dumps(model))
-    for c in edits["change"]:
-        b = out["buildings"][int(c["id"][1:])]
-        if c["height"]:
-            b["h"] = c["height"]
-        if colour(c["colour"], None):
-            b.setdefault("face", {})["wall"] = c["colour"]
-    gone = {int(r["id"][1:]) for r in edits["remove"]}
-    out["buildings"] = [b for i, b in enumerate(out["buildings"]) if i not in gone]
-    return out
+    for c in answer["change"][:20]:
+        if c["id"] in known and (2 <= c["height"] <= 80 or c["height"] == 0):
+            fill = colour(c["colour"], None)
+            height = c["height"] if abs(c["height"] - known[c["id"]]["h"]) > 0.5 else 0
+            if height or fill:
+                edits["change"].append({"at": middle(known[c["id"]]["p"]), "height": height, "colour": "#%02x%02x%02x" % fill if fill else ""})
+    added = {s["id"] for s in model.get("shapes", [])}
+    for r in answer["remove"][:40]:
+        if r["id"] in added:
+            edits["remove"].append({"id": r["id"]})
+        elif r["id"] in known and sum("at" in x for x in edits["remove"]) < 3:
+            edits["remove"].append({"at": middle(known[r["id"]]["p"])})
 
 
 PROMPT = """You are improving a 3D model of a real place so that it matches street photos. Coordinates are metres: e is east and n is north of the site centre, heights are above street level. The first image is a plan of the model with a 25 m grid; buildings are labelled with ids and heights.
 Then for each photo you get two images: the real photo, and a drawing of the model from where we believe the photo was taken (that belief can be a few metres or degrees out). {about}
 Compare each photo with its drawing and say what would make the model closer to reality. Add anything permanent that is missing, using these shapes: block (outline of 3 or more points, from bottom to top), slab (a thin flat thing such as a canopy or deck: outline, bottom, top), pitched_roof (outline; bottom is the eaves, top the ridge), rail (a line of 2 or more points with a width: railings, walls, beams, footbridges), steps (2 points, low end then high end, with a width), cylinder (1 point, width is the diameter: posts, columns, chimneys, masts). Compose complex things from several shapes, for example a bridge is a slab or rail deck plus posts and railings. Give each a short label and a #rrggbb colour. Use the plan and the drawing together to place things accurately. width is 0 where a shape does not need it.
-Under change give buildings whose height or wall colour is clearly wrong (height 0 or colour "" to leave as it is). Under remove give buildings that are clearly not there. Leave out people, vehicles and temporary things, and anything you cannot place. Already added in earlier rounds, do not repeat: {done}"""
+Under change give buildings whose height or wall colour is clearly wrong (height 0 or colour "" to leave as it is). Under remove give the ids of buildings that are clearly not there, and of earlier additions (listed below, ids starting with s) that are wrong, misplaced or duplicated; add a corrected one if needed. Leave out people, vehicles and temporary things, and anything you cannot place. Already added, do not repeat: {done}"""
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--trial", action="store_true", required=True)
-    parser.add_argument("--site", required=True)
-    args = parser.parse_args()
-    ai = Model()
-    out = pathlib.Path("trial")
-    out.mkdir(exist_ok=True)
-    for name, ring, key in list(pending(args.site))[:1]:
-        model = api("baseline", {"ring": ring, "mode": "read", "tier": 3})["model"]
-        photos = Photos(ring)
-        picked = viewpoints(model, photos)
-        shots = {}
-        for pid in picked:
-            real = Image.fromarray(photos.image(pid))
-            shots[pid] = real.resize((WIDE, round(real.height * WIDE / real.width)))
-        flat, solid = scene(model, [])
-        before = {pid: view(flat, solid, photos.all[pid], *shots[pid].size) for pid in picked}
-        edits = {"add": [], "change": [], "remove": [], "refused": []}
-        top = plan(model, [])
-        top.save(out / "plan_before.jpg", quality=85)
-        for start in range(0, len(picked), PER_CALL):
-            group = picked[start:start + PER_CALL]
-            about = " ".join(f"Photo {i + 1} (images {2 * i + 2} and {2 * i + 3}) was taken in {photos.all[p]['date']} from about e {round(photos.all[p]['xy'][0])}, n {round(photos.all[p]['xy'][1])}, facing compass bearing {round(photos.all[p].get('computed_compass_angle', 0))}." for i, p in enumerate(group))
-            done = "; ".join(f"{s['label']} at {[round(v) for v in s['points'][0]]}" for s in edits["add"]) or "nothing"
-            answer = ai.ask(PROMPT.format(about=about, done=done), [top] + [im for p in group for im in (shots[p], before[p])], FORM)
-            if answer:
-                checked(answer, model, edits)
-        after_model = edited(model, edits)
-        flat, solid = scene(after_model, edits["add"])
+def editing(model, photos, ai, used, round_number, keep=None):
+    """One pass over a few photos. Returns the changes and the photos used; `keep` is a folder for
+    before-and-after pictures."""
+    picked = viewpoints(model, photos, used)
+    shots = {}
+    for pid in picked:
+        real = Image.fromarray(photos.image(pid))
+        shots[pid] = real.resize((WIDE, round(real.height * WIDE / real.width)))
+    flat, solid = scene(model, model.get("shapes", []))
+    before = {pid: view(flat, solid, photos.all[pid], *shots[pid].size) for pid in picked}
+    edits = {"add": [], "change": [], "remove": [], "refused": 0}
+    top = plan(model, model.get("shapes", []))
+    for start in range(0, len(picked), PER_CALL):
+        group = picked[start:start + PER_CALL]
+        about = " ".join(f"Photo {i + 1} (images {2 * i + 2} and {2 * i + 3}) was taken in {photos.all[p]['date']} from about e {round(photos.all[p]['xy'][0])}, n {round(photos.all[p]['xy'][1])}, facing compass bearing {round(photos.all[p].get('computed_compass_angle', 0))}." for i, p in enumerate(group))
+        done = "; ".join(f"{s.get('id', 'new')} {s['label']} at {[round(v) for v in s['points'][0]]}" for s in model.get("shapes", []) + edits["add"]) or "nothing"
+        answer = ai.ask(PROMPT.format(about=about, done=done), [top] + [im for p in group for im in (shots[p], before[p])], FORM)
+        if answer:
+            checked(answer, model, edits, round_number)
+            edits["answered"] = True
+    if keep:
+        gone = {r.get("id") for r in edits["remove"]}
+        flat, solid = scene(model, [s for s in model.get("shapes", []) + edits["add"] if s["id"] not in gone])
         for i, pid in enumerate(picked):
             w, h = shots[pid].size
             sheet = Image.new("RGB", (w, h * 3 + 20), (255, 255, 255))
             for row, image in enumerate((shots[pid], before[pid], view(flat, solid, photos.all[pid], w, h))):
                 sheet.paste(image, (0, row * (h + 10)))
-            sheet.save(out / f"view_{i}.jpg", quality=80)
-        plan(after_model, edits["add"]).save(out / "plan_after.jpg", quality=85)
-        (out / "edits.json").write_text(json.dumps(edits, indent=1))
-        print("edits", {k: len(v) for k, v in edits.items()})
-        for s in edits["add"]:
-            print("added", s["shape"], s["label"], s["bottom"], s["top"])
-        for c in edits["change"] + edits["remove"]:
-            print("changed", json.dumps(c))
-    print(ai.name, "tokens", dict(ai.tokens), "cost", round(ai.cost, 3))
-
-
-if __name__ == "__main__":
-    main()
+            sheet.save(keep / f"view_{i}.jpg", quality=80)
+    return edits, picked

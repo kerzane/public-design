@@ -53,11 +53,11 @@ export default {
       if (!response.ok) throw new Error(`Mapillary answered ${response.status}`);
       return (await response.json()).data;
     } : undefined;
-    const fetchReading = async (key) => {
-      const response = await asset(`/read/${key}.json`);
-      return response.ok ? response.json() : null;
+    const fetchRounds = async (key) => {
+      const response = await asset(`/rounds/${key}.json`);
+      return response.ok ? (await response.json()).rounds : [];
     };
-    return json(await baseline(input, { store, fetchMap, fetchDetections, fetchReading, fetchOfficial: async (bbox) => ({ ...(await fetchOfficial(bbox, env.OFFICIAL_SOURCE)),
+    return json(await baseline(input, { store, fetchMap, fetchDetections, fetchRounds, fetchOfficial: async (bbox) => ({ ...(await fetchOfficial(bbox, env.OFFICIAL_SOURCE)),
       heights: await fetchHeights(bbox, asset), roofs: await fetchRoofs(bbox, asset), ground: await fetchGround(bbox, asset),
       terrain: await fetchTerrain(bbox, env.TERRAIN_SOURCE) }) }));
   },

@@ -1,0 +1,76 @@
+# Improves each site's model from street photos. It looks every hour, so a new site gets its first
+# round soon; after that each site is due every 6 hours.
+name: photo rounds
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site name to run now (blank for any that are due)
+        required: false
+      model:
+        description: LiteLLM model name, for this run only (blank for the usual one)
+        required: false
+      trial:
+        description: Publish nothing, and keep before-and-after pictures
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+concurrency: ${{ inputs.trial && github.run_id || 'photo-rounds' }}
+jobs:
+  round:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' }}
+      # With only an OpenRouter key and no READ_MODEL, a free model is used.
+      READ_MODEL: ${{ inputs.model || vars.READ_MODEL }}
+      SITE: ${{ inputs.site }}
+      TRIAL: ${{ inputs.trial && '--trial' || '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: check
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "::notice::No AI key is set, so no rounds run"
+          elif [ -n "$SITE" ] || [ "$(python3 tools/rounds.py --pending)" != "0" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.go == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pip install --require-hashes -r tools/read.lock && python3 tools/rounds.py $TRIAL --site "$SITE"
+      - if: steps.check.outputs.go == 'true' && env.TRIAL != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial
+          path: trial
+      - id: save
+        if: steps.check.outputs.go == 'true' && env.TRIAL == ''
+        run: |
+          [ -d web/rounds ] && git add web/rounds
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "photo rounds job"
+          git config user.email "actions@github.com"
+          git commit -qm "Photo round"
+          gh auth setup-git && git pull -q --rebase && git push -q
+          echo "new=true" >> "$GITHUB_OUTPUT"
+      # A push made by a job starts no other job, so publish it here, and wait until it is live.
+      - if: steps.save.outputs.new == 'true'
+        run: |
+          gh workflow run deploy.yml --ref main
+          sleep 20
+          gh run watch "$(gh run list --workflow deploy.yml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
+          sleep 90

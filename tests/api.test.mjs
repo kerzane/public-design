@@ -98,22 +98,23 @@ test("tier 2 needs tier 1, is built once, and tier 1 stays readable", async () =
   assert.equal((await run(w, "read")).body.tier, 2);
 });
 
-test("tier 3 is rebuilt when a photo reading appears, and only then", async () => {
+test("the model evolves by rounds, and earlier rounds can be shown", async () => {
   const w = world();
-  const tier3 = () => baseline({ ring, mode: "upgrade", tier: 3 }, w.deps).then((r) => r.body);
   await run(w, "create");
   await run(w, "upgrade");
-  const plain = await tier3();
-  assert.equal(plain.model.auto, null);
-  const mid = [-6.2593333, 53.3502]; // centre of the only building
-  const face = { style: "punched", wall: "#884433", glass: "#223344", floor: 3, bay: 2, ground: { h: 3, colour: "#777777", kind: "solid" } };
-  w.deps.fetchReading = async (key) => {
-    assert.equal(key, plain.key);
-    return { made: "2027-01-01T12:00:00+00:00", buildings: [{ name: "Corner house", at: mid, face, walls: [], years: "2025", by: ["someone"] }],
-      place: { at: mid, style: {}, dry: [], setts: [], canopies: [] } };
-  };
-  const read = await tier3();
-  assert.deepEqual(read.model.read, [{ name: "Corner house", years: "2025", by: ["someone"] }]);
-  assert.equal(read.version, plain.version + 1);
-  assert.equal((await tier3()).version, read.version);
+  const read = (round) => baseline({ ring, round }, w.deps).then((r) => r.body);
+  assert.deepEqual((await read()).rounds, []);
+  const at = (await read()).model.buildings[0].p.reduce((s, p, _, all) => [s[0] + p[0] / all.length, s[1] + p[1] / all.length], [0, 0]);
+  const post = { id: "s1-0", shape: "cylinder", points: [[1, 1]], bottom: 0, top: 3, width: 0.3, colour: "#333333" };
+  w.deps.fetchRounds = async () => [
+    { made: "2000-01-01T00:00:00Z", model: "old", add: [post] },
+    { made: "2027-01-01T11:00:00+00:00", model: "a", add: [post], change: [{ at, height: 20 }], by: ["someone"] },
+    { made: "2027-01-01T17:00:00+00:00", model: "b", remove: [{ id: "s1-0" }, { at }] },
+  ];
+  const latest = await read();
+  assert.deepEqual([latest.round, latest.rounds.length, latest.model.shapes.length, latest.model.buildings.length], [2, 2, 0, 0]);
+  const first = await read(1);
+  assert.deepEqual([first.model.shapes.length, first.model.buildings[0].h, first.model.photographers], [1, 20, ["someone"]]);
+  const none = await read(0);
+  assert.deepEqual([none.round, none.model.shapes, none.model.buildings.length], [0, undefined, 1]);
 });

@@ -177,13 +177,44 @@ export function view(box, model) {
       geometry.rotateX(-Math.PI / 2).translate(0, base, 0);
     }
     const read = b.face ?? Object.values(b.faces ?? {})[0];
-    const plain = b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : "#c98f6d";
+    const plain = b.from === "guess" ? "#b9bdc2" : b.from === "record" ? "#9b86c4" : b.colour ?? "#c98f6d";
     // With façades read from photos, the walls take their colour and the roof is left grey.
     const mesh = new THREE.Mesh(geometry, !b.face ? paint(plain) : b.roof ? paint(read.wall) : [paint("#8c8f93"), paint(read.wall)]);
     if (read) front(b, base, middle + b.h);
     // Only real creases are outlined, so a sloping roof isn't covered in triangle edges.
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, b.roof ? 35 : 1), new THREE.LineBasicMaterial({ color: "#4a4a4a" })));
     scene.add(mesh);
+  }
+  // Things added from photos in later rounds, built from a few basic shapes. Heights are above street level.
+  const paints = new Map();
+  const coat = (colour) => paints.get(colour) ?? paints.set(colour, paint(colour)).get(colour);
+  function block(ring, low, high, material) {
+    const geometry = new THREE.ExtrudeGeometry(shape(ring), { depth: high - low, bevelEnabled: false });
+    geometry.rotateX(-Math.PI / 2).translate(0, low, 0);
+    scene.add(new THREE.Mesh(geometry, material));
+  }
+  for (const { shape: kind, points, bottom, top, width, colour } of model.shapes ?? []) {
+    const material = coat(colour), [x, y] = points[0], base = floor(x, y);
+    if (kind === "cylinder") {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(width / 2, width / 2, top - bottom, 10), material);
+      post.position.set(x, base + (bottom + top) / 2, -y);
+      scene.add(post);
+    } else if (kind === "rail") {
+      points.slice(1).forEach((b, i) => bar(points[i], b, floor(...points[i]) + top, floor(...b) + top, width, top - bottom, material));
+    } else if (kind === "steps") {
+      const [a, b] = points, length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      for (let i = 0; i < 6; i++) bar(at(i / 6), at((i + 1) / 6), base + bottom + ((top - bottom) * (i + 1)) / 6, base + bottom + ((top - bottom) * (i + 1)) / 6, width, ((top - bottom) * (i + 1)) / 6, material);
+    } else if (kind === "pitched_roof") {
+      const cx = points.reduce((s, p) => s + p[0], 0) / points.length, cy = points.reduce((s, p) => s + p[1], 0) / points.length;
+      const corners = points.flatMap((p, i) => {
+        const q = points[(i + 1) % points.length];
+        return [new THREE.Vector3(p[0], base + bottom, -p[1]), new THREE.Vector3(q[0], base + bottom, -q[1]), new THREE.Vector3(cx, base + top, -cy)];
+      });
+      const geometry = new THREE.BufferGeometry().setFromPoints(corners);
+      geometry.computeVertexNormals();
+      scene.add(new THREE.Mesh(geometry, material));
+    } else block(points, base + bottom, base + top, material);
   }
   // Surveyed trees carry their own height and spread; other things are drawn at a standard size.
   const add = (geometry, color, points, y) => points.forEach(([px, py, h, spread]) => {

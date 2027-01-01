@@ -1,26 +1,15 @@
-"""Reads street photos of a site with a vision model, for the tier 3 model.
-
-For each site that has a tier 3 model and no reading yet, this cuts every building's walls out of
-Mapillary photos, asks the model what they look like, asks whether mapped water is still there and
-what the ground is like, and writes web/read/<site key>.json. The answers are limited to a fixed
-form and checked, since photos can contain any writing.
-
-  python3 tools/read.py --pending        lists what needs reading (no keys needed)
-  python3 tools/read.py [--dry] [--site NAME]
-  python3 tools/read.py --trial --site NAME   asks the model about every wall, publishes nothing
-  python3 tools/read.py --apply          rebuilds tier 3 from the readings, once they are published
+"""Helpers for the photo rounds (tools/rounds.py): the vision model, Mapillary photos, and reading
+facades, drained water and paving from them. Answers are limited to a fixed form and checked, since
+photos can contain any writing.
 """
-import argparse, base64, collections, datetime, io, json, math, os, pathlib, re, sys, time, urllib.error, urllib.request
+import base64, collections, datetime, io, json, math, os, pathlib, re, sys, time, urllib.error, urllib.request
 
 BASE = "https://public-design.kerzane.workers.dev/api/"
-OUT = pathlib.Path(__file__).resolve().parent.parent / "web" / "read"
-VERSION = 1
 # Any model LiteLLM knows, as provider/model. Its provider's key must be set (ANTHROPIC_API_KEY,
 # OPENAI_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY), and it must take images. With only an
 # OpenRouter key and no model named, a free one is picked from their list.
 MODEL = os.environ.get("READ_MODEL") or "anthropic/claude-sonnet-5-6"
-# Anyone with the address can add a site, so what one day can cost is capped here.
-SITES_A_DAY, BUILDINGS, WALLS, VIEWS = 3, 20, 3, 2
+BUILDINGS, WALLS, VIEWS = 20, 3, 2
 CAMERA_HEIGHT, PER_M = 2.0, 14
 STYLES, GROUNDS = ["curtain", "bands", "punched", "frame", "ribbed"], ["colonnade", "glazed", "shop", "arches", "solid"]
 
@@ -33,32 +22,6 @@ def read(url, headers={}, data=None):
 
 def api(path, body=None):
     return json.loads(read(BASE + path, {"content-type": "application/json"}, json.dumps(body).encode() if body else None))
-
-
-def today():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-
-
-def stored():
-    return {p.stem: json.loads(p.read_text()) for p in OUT.glob("*.json")}
-
-
-def tier3_sites():
-    for site in api("sites")["sites"]:
-        ring = site["geometry"]["coordinates"][0][:-1]
-        found = api("baseline", {"ring": ring, "mode": "read", "tier": 3})
-        if found.get("model"):
-            yield site["properties"]["name"], ring, found
-
-
-def pending(name=None):
-    done = stored()
-    for site, ring, found in tier3_sites():
-        if name:
-            if site == name:
-                yield site, ring, found["key"]
-        elif done.get(found["key"], {}).get("version") != VERSION:
-            yield site, ring, found["key"]
 
 
 # ---- Geometry ----
@@ -418,21 +381,18 @@ def building_reading(b, n, answers, walls, seen, photos):
             "by": sorted({p["by"] for p in seen})}
 
 
-# ---- One site ----
+# ---- One round of reading ----
 
-def read_site(name, ring, key, hand, ai, dry_run, trial=False):
+def reading(model, photos, ai):
+    """Facades not yet read, water that has been drained, and what the paving is like."""
     from PIL import Image
-    model = api("baseline", {"ring": ring, "mode": "read", "tier": 2})["model"]
-    photos = Photos(ring)
-    print(name, "photos", len(photos.all))
     walls = find_walls(model, photos)
     rank = sorted(walls, key=lambda n: -sum(w["views"][0][0] * min(w["length"], 40) for w in walls[n].values()))
     buildings = []
     for n in rank[:BUILDINGS]:
         b = model["buildings"][n]
-        middle = photos.lonlat(*(sum(p[i] for p in b["p"]) / len(b["p"]) for i in (0, 1)))
-        if any(math.dist(photos.xy(*middle), photos.xy(*at)) < 4 for at in hand):
-            continue  # already read by hand
+        if b.get("face"):
+            continue  # already read, by hand or in an earlier round
         sheets, seen, chosen = [], [], {}
         for k, w in sorted(walls[n].items(), key=lambda kw: -kw[1]["views"][0][0] * min(kw[1]["length"], 40))[:WALLS]:
             sheet, used = wall_sheet(k, w, photos)
@@ -441,12 +401,6 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
                 seen += used
                 chosen[k] = w
         if not sheets:
-            continue
-        if dry_run:
-            os.makedirs("trial", exist_ok=True)
-            for i, sheet in enumerate(sheets):
-                sheet.save(f"trial/{n}_{i}.jpg", quality=80)
-            buildings.append(n)
             continue
         answer = ai.ask(
             f"Each image shows one wall of the same building: on the left a street photo with the wall outlined in red, on the right that wall flattened to a head-on view. The outline may be a little out. The wall meant is the one that reaches the outline's full height; something nearer the camera, such as a shed, a lower building, a tram or a tree, may stand inside the outline, and must not be described in its place. For each of walls {sorted(chosen)}, describe the wall so it can be redrawn. usable is false if trees, vehicles or a bad fit hide what the wall looks like. style: curtain (mostly glass in a grid), bands (strips of window and solid floor by floor), punched (separate windows in a solid wall), frame (an expressed grid of columns and beams), ribbed (strong vertical fins). Colours are #rrggbb as they would look in daylight. floor_height and bay_width (spacing of windows along the wall) are in metres. The ground_ values describe the bottom storey.",
@@ -458,7 +412,10 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
 
     # Is mapped water still there? Only for docks and ponds: rivers run beyond the model.
     dry = []
-    for ring_m in model["water"]:
+    drained = {b["i"] for b in model.get("basins", [])}
+    for i, ring_m in enumerate(model["water"]):
+        if i in drained:
+            continue
         spot = deepest(ring_m) if abs(area(ring_m)) < 40000 else None
         if not spot or math.hypot(*spot) > 120:
             continue
@@ -469,11 +426,6 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
         pictures = [Image.fromarray(photos.image(p["id"])) for p in views]
         for picture in pictures:
             picture.thumbnail((1024, 1024))
-        if dry_run:
-            for i, picture in enumerate(pictures):
-                picture.save(f"trial/water{len(dry)}_{i}.jpg", quality=80)
-            dry.append(photos.lonlat(*spot))
-            continue
         answer = ai.ask(
             f"A map shows an area of water (a dock or pond) just in front of the camera in these photos, taken {', '.join(p['date'] for p in views)}. Is there water in it? Answer dry only if the bed or floor of the basin can actually be seen; unclear if the photos don't show down into it. If any photo clearly shows a dry bed, answer dry unless a newer photo clearly shows water; newer photos that just do not look down into it do not count against that.",
             pictures, WATER_FORM)
@@ -489,55 +441,11 @@ def read_site(name, ring, key, hand, ai, dry_run, trial=False):
         if len(ground) == 4:
             break
     style = {}
-    if ground and not dry_run:
+    if ground and not model.get("details", {}).get("style"):
         pictures = [Image.fromarray(photos.image(p["id"])) for p in ground]
         for picture in pictures:
             picture.thumbnail((1024, 1024))
         answer = ai.ask("These are street photos of one public space. Describe its footpaths and squares (not the roads): paving_colour as #rrggbb, whether the benches are stone, and whether trees have metal grilles around them.", pictures, GROUND_FORM)
         if answer:
             style = {"paving": colour(answer["paving_colour"], "#c3c0b9"), "grilles": answer["tree_grilles"], "bench": "granite" if answer["granite_benches"] else "wood"}
-    if dry_run:
-        print("would ask about", len(buildings), "buildings and", len(dry), "water areas")
-        return
-    out = pathlib.Path("trial") if trial else OUT
-    out.mkdir(exist_ok=True)
-    result = {"version": VERSION, "made": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "site": name,
-              "model": ai.name, "buildings": buildings, "place": {"at": photos.lonlat(0, 0), "style": style, "dry": dry, "setts": [], "canopies": []}}
-    (out / f"{key}.json").write_text(json.dumps(result, indent=1) + "\n")
-    print(name, "read", len(buildings), "buildings, dry water", len(dry))
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--pending", action="store_true")
-    parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--dry", action="store_true")
-    parser.add_argument("--trial", action="store_true")
-    parser.add_argument("--site")
-    args = parser.parse_args()
-    if args.apply:
-        done = stored()
-        for name, ring, found in tier3_sites():
-            reading = done.get(found["key"])
-            if reading and found["model"].get("auto") != reading["made"]:
-                result = api("baseline", {"ring": ring, "mode": "upgrade", "tier": 3})
-                print(name, "rebuilt" if result["model"].get("auto") == reading["made"] else "not yet updated")
-        return
-    todo = list(pending(args.site or None))
-    if args.pending:
-        print(len(todo))
-        return
-    left = SITES_A_DAY - sum(r.get("made", "").startswith(today()) for r in stored().values())
-    if not todo or (left <= 0 and not (args.dry or args.trial)):
-        print("nothing to read" if not todo else "the daily limit of sites has been reached")
-        return
-    ai = None if args.dry else Model()
-    hand = [] if args.dry or args.trial else [[float(a), float(b)] for a, b in re.findall(r'"at": \[\s*(-6\.\d+),\s*(53\.\d+)\s*\],\s*"(?:face|years|name)"', (OUT.parent / "readings.js").read_text())]
-    for name, ring, key in todo[: 1 if args.dry or args.trial else max(0, left)]:
-        read_site(name, ring, key, hand, ai, args.dry, args.trial)
-    if ai:
-        print(ai.name, "tokens", dict(ai.tokens), f"about ${ai.cost:.2f}" if ai.cost else "(no price listed)")
-
-
-if __name__ == "__main__":
-    main()
+    return buildings, {"at": photos.lonlat(0, 0), "style": style, "dry": dry}
