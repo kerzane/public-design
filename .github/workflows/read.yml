@@ -22,10 +22,14 @@ on:
       model:
         description: LiteLLM model name, for this run only
         required: false
+      edit:
+        description: One round of shape edits on one site, publishing nothing
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: write
-concurrency: ${{ (inputs.trial || inputs.refine) && github.run_id || 'read-photos' }}
+concurrency: ${{ (inputs.trial || inputs.refine || inputs.edit) && github.run_id || 'read-photos' }}
 jobs:
   read:
     runs-on: ubuntu-latest
@@ -34,8 +38,8 @@ jobs:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.OPENAI_API_KEY != '' || secrets.GEMINI_API_KEY != '' || (secrets.OPENROUTER_API_KEY != '' && vars.READ_MODEL != '') }}
       READ_MODEL: ${{ inputs.model || vars.READ_MODEL }}
       SITE: ${{ inputs.site }}
-      DRY: ${{ inputs.dry && '--dry' || (inputs.trial || inputs.refine) && '--trial' || '' }}
-      SCRIPT: ${{ inputs.refine && 'tools/refine.py' || 'tools/read.py' }}
+      DRY: ${{ inputs.dry && '--dry' || (inputs.trial || inputs.refine || inputs.edit) && '--trial' || '' }}
+      SCRIPT: ${{ inputs.edit && 'tools/edit.py' || inputs.refine && 'tools/refine.py' || 'tools/read.py' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
