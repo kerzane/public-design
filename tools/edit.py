@@ -23,7 +23,8 @@ VIEWS, PER_CALL, WIDE = 6, 2, 1024
 
 
 def colour(value, otherwise=(150, 150, 150)):
-    if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+    if isinstance(value, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+        value = "#" + value.lstrip("#")
         return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
     return otherwise
 
